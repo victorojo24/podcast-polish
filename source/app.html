@@ -191,14 +191,82 @@ drop.addEventListener('drop', e => addFiles(e.dataTransfer.files));
 $('#pick').addEventListener('change', e => { addFiles(e.target.files); e.target.value = ''; });
 $('#all').addEventListener('click', async () => { $('#all').disabled = true; for (const f of files) if (!f.done && f.x) await polish(f); $('#all').disabled = false; });
 
-// ---- long recordings: read and polish in pieces, so a 1 GB+ WAV fits in memory ----
+// ---- long recordings: read, store and polish in pieces ----
+// Samples live in the browser's private file storage (OPFS) when it is available, so memory use stays about the
+// same however long the file is. Without it they are kept in memory as 16-bit, which halves the room they need.
 const tick = () => new Promise(r => setTimeout(r, 0));
 const LONG_MIN = PHONE ? 12 : MOBILE ? 25 : 40;                  // above this, work in pieces
-const CAP = { wav: PHONE ? 60 : MOBILE ? 120 : 180, other: PHONE ? 40 : MOBILE ? 75 : 120 };   // minutes this device can hold
 const DEV = PHONE ? 'phone' : MOBILE ? 'tablet' : 'computer';
-class PCM { constructor(d) { this.d = d; this.length = d.length; } slice(a, b) { const s = this.d.subarray(a, b), o = new Float32Array(s.length); for (let i = 0; i < s.length; i++) o[i] = s[i] / 32768; return o; } }
-const toF32 = (d, a, b) => new PCM(d).slice(a, b);
-function f32ToI16(src, dst, off) { for (let i = 0; i < src.length; i++) { const v = src[i] * 32768; dst[off + i] = v >= 32767 ? 32767 : v <= -32768 ? -32768 : Math.round(v); } }
+const opfsReady = (async () => {
+  try {
+    const root = await navigator.storage.getDirectory();
+    const fh = await root.getFileHandle('cf-probe', { create: true }); if (!fh.createWritable) return null;
+    const w = await fh.createWritable(); await w.write(new Uint8Array(8)); await w.close(); await root.removeEntry('cf-probe');
+    for await (const k of root.keys()) if (k.startsWith('cf-')) { try { await root.removeEntry(k); } catch (e) {} }   // leftovers from last time
+    return root;
+  } catch (e) { return null; }
+})();
+// minutes this device can take: streamed formats (WAV, MP3, M4A) on disk / in memory, other formats (decoded whole)
+const CAP = { disk: PHONE ? 240 : MOBILE ? 360 : 480, mem: PHONE ? 60 : MOBILE ? 120 : 180, whole: PHONE ? 40 : MOBILE ? 75 : 120 };
+let storeN = 0;
+class Store {
+  static async make(sr, est, mem) {
+    const s = new Store(); s.sr = sr; s.n = 0; s.fr = Math.round(sr * 0.02); s.acc = 0; s.pk = 0; s.k = 0; s.kk = 0; s.lvA = []; s.envA = []; s.blocks = [];
+    s.root = mem ? null : await opfsReady;
+    if (s.root) { try { s.name = 'cf-' + Date.now().toString(36) + '-' + (storeN++); s.fh = await s.root.getFileHandle(s.name, { create: true }); s.w = await s.fh.createWritable(); } catch (e) { s.root = null; } }
+    if (!s.root) s.d = new Int16Array(Math.ceil(est || sr * 600));
+    return s;
+  }
+  async append(x, track) {
+    const i16 = new Int16Array(x.length);
+    for (let i = 0; i < x.length; i++) { const v = x[i] * 32768; i16[i] = v >= 32767 ? 32767 : v <= -32768 ? -32768 : Math.round(v); }
+    if (this.w) await this.w.write(i16);
+    else { if (this.n + i16.length > this.d.length) { const g = new Int16Array(Math.ceil((this.n + i16.length) * 1.2)); g.set(this.d.subarray(0, this.n)); this.d = g; } this.d.set(i16, this.n); }
+    this.n += i16.length;
+    if (track) {   // 20 ms levels (pauses, cut points) and a 0.24 s peak envelope (the picture)
+      const fr = this.fr;
+      for (let i = 0; i < x.length; i++) { const v = x[i], a = v < 0 ? -v : v; this.acc += v * v; if (a > this.pk) this.pk = a; if (++this.k === fr) { this.lvA.push(10 * Math.log10(this.acc / fr + 1e-20)); this.acc = 0; this.k = 0; if (++this.kk === 12) { this.envA.push(this.pk); this.pk = 0; this.kk = 0; } } }
+      if (x.length > this.sr * 5) this.blocks.push(E.loudnessBlocks(x, this.sr));
+    }
+  }
+  async done() {
+    if (this.w) { await this.w.close(); this.w = null; this.file = await this.fh.getFile(); } else this.d = this.d.subarray(0, this.n);
+    this.length = this.n; this.lv = Float32Array.from(this.lvA); this.env = Float32Array.from(this.envA); this.lvA = this.envA = null; return this;
+  }
+  async read(a, b) {
+    a = Math.max(0, Math.floor(a)); b = Math.min(this.n, Math.floor(b)); if (b <= a) return new Float32Array(0);
+    const s = this.file ? new Int16Array(await this.file.slice(a * 2, b * 2).arrayBuffer()) : this.d.subarray(a, b), o = new Float32Array(s.length);
+    for (let i = 0; i < s.length; i++) o[i] = s[i] / 32768; return o;
+  }
+  async drop() { try { if (this.w) await this.w.close(); if (this.root && this.name) await this.root.removeEntry(this.name); } catch (e) {} this.d = null; }
+}
+// a reel's view of a stored recording: reads clips on demand, keeps the current one in memory
+class View {
+  constructor(st, onload) { this.st = st; this.length = st.length; this.c = null; this.onload = onload; }
+  read(a, b) { return this.st.read(a, b); }
+  has(a, b) { const c = this.c; return c && a >= c.a && b <= c.a + c.x.length; }
+  async ensure(a, b) { a = Math.max(0, Math.floor(a)); b = Math.min(this.length, Math.ceil(b)); if (this.has(a, b)) return; const p = this.st.sr * 3, A = Math.max(0, a - p), B = Math.min(this.length, b + p); this.c = { a: A, x: await this.st.read(A, B) }; }
+  slice(a, b) {
+    a = Math.max(0, Math.floor(a)); b = Math.min(this.length, Math.floor(b));
+    if (this.has(a, b)) return this.c.x.slice(a - this.c.a, b - this.c.a);
+    if (!this.p) this.p = this.ensure(a, b).then(() => { this.p = null; this.onload && this.onload(); }, () => { this.p = null; });
+    return new Float32Array(Math.max(0, b - a));
+  }
+}
+async function resample(x, from, to) {
+  if (from === to) return x;
+  const ctx = new OfflineAudioContext(1, Math.max(1, Math.round(x.length * to / from)), to), b = ctx.createBuffer(1, x.length, from);
+  b.copyToChannel(x, 0); const s = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination); s.start();
+  return (await ctx.startRendering()).getChannelData(0);
+}
+async function decodeMono(buf, sr) {
+  const ab = await new OfflineAudioContext(1, sr, sr).decodeAudioData(buf), C = ab.numberOfChannels;
+  if (C === 1) return ab.getChannelData(0);
+  const n = ab.length, x = new Float32Array(n);
+  for (let c = 0; c < C; c++) { const d = ab.getChannelData(c); for (let i = 0; i < n; i++) x[i] += d[i] / C; }
+  return x;
+}
+// --- WAV: read straight from the file in slices ---
 async function wavInfo(file) {
   const h = new DataView(await file.slice(0, Math.min(file.size, 1 << 20)).arrayBuffer());
   const tag = o => String.fromCharCode(h.getUint8(o), h.getUint8(o + 1), h.getUint8(o + 2), h.getUint8(o + 3));
@@ -210,7 +278,7 @@ async function wavInfo(file) {
     if (id === 'data') {
       if (!fmt || !(fmt.code === 1 && [8, 16, 24, 32].includes(fmt.bits) || fmt.code === 3 && [32, 64].includes(fmt.bits)) || !fmt.ch || !fmt.align) return null;
       const size = sz === 0xFFFFFFFF || o + 8 + sz > file.size ? file.size - o - 8 : sz;
-      return { ...fmt, start: o + 8, frames: Math.floor(size / fmt.align), duration: size / fmt.align / fmt.sr };
+      return { kind: 'wav', ...fmt, start: o + 8, frames: Math.floor(size / fmt.align), duration: size / fmt.align / fmt.sr };
     }
     o += 8 + sz + (sz & 1);
   }
@@ -227,32 +295,120 @@ function wavMono(buf, info, n) {
   }
   return out;
 }
-async function resample(x, from, to) {
-  if (from === to) return x;
-  const ctx = new OfflineAudioContext(1, Math.max(1, Math.round(x.length * to / from)), to), b = ctx.createBuffer(1, x.length, from);
-  b.copyToChannel(x, 0); const s = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination); s.start();
-  return (await ctx.startRendering()).getChannelData(0);
-}
-async function readWavLong(file, info, sr, prog) {
-  const r = sr / info.sr, B = info.sr * 20, P = r === 1 ? 0 : Math.round(info.sr * 0.05), N = info.frames, out = new Int16Array(Math.ceil(N * r) + 16); let w = 0;
+async function readWav(file, info, st, prog) {
+  const sr = st.sr, r = sr / info.sr, B = info.sr * 30, P = r === 1 ? 0 : Math.round(info.sr * 0.05), N = info.frames; let w = 0;
   for (let a = 0; a < N; a += B) {
     const s0 = Math.max(0, a - P), s1 = Math.min(N, a + B + P);
     let x = wavMono(await file.slice(info.start + s0 * info.align, info.start + s1 * info.align).arrayBuffer(), info, s1 - s0);
     if (r !== 1) x = await resample(x, info.sr, sr);
     const o0 = Math.round((a - s0) * r), end = Math.round(Math.min(N, a + B) * r), seg = x.subarray(o0, Math.min(x.length, o0 + end - w));
-    f32ToI16(seg, out, w); w += seg.length; prog(Math.min(1, (a + B) / N));
+    await st.append(seg, true); w += seg.length; prog(Math.min(1, (a + B) / N));
   }
-  return out.subarray(0, w);
 }
-async function decodeLong(file, sr, prog) {
-  const ab = await new OfflineAudioContext(1, sr, sr).decodeAudioData(await file.arrayBuffer());
-  const n = ab.length, C = ab.numberOfChannels, ch = Array.from({ length: C }, (_, c) => ab.getChannelData(c)), out = new Int16Array(n);
-  for (let i0 = 0; i0 < n; i0 += 1 << 20) {
-    const i1 = Math.min(n, i0 + (1 << 20));
-    for (let i = i0; i < i1; i++) { let s = 0; for (let c = 0; c < C; c++) s += ch[c][i]; const v = s / C * 32768; out[i] = v >= 32767 ? 32767 : v <= -32768 ? -32768 : Math.round(v); }
-    prog(i1 / n); await tick();
+// --- MP3 and M4A: decode a few minutes at a time, overlap the pieces and line them up exactly ---
+function align(tail, x, expect) {   // where in x the audio after `tail` starts
+  // coarse search over +-0.6 s on an 8x averaged copy (broad peaks, so a voice's pitch period cannot fool it), then exact to the sample
+  const L = tail.length, sr = Math.round(L / 0.5), D = 8, Ld = Math.floor(L / D); let e2 = 0; for (let k = 0; k < L; k++) e2 += tail[k] * tail[k];
+  const lo = Math.max(L, expect - Math.round(sr * 0.6)), hi = Math.min(x.length, expect + Math.round(sr * 0.6));
+  if (e2 / L < 1e-7 || hi <= lo) return Math.max(0, Math.min(x.length, expect));
+  const avg = (arr, from, n) => { const o = new Float32Array(n); for (let k = 0; k < n; k++) { let s = 0; for (let j = 0; j < D; j++) s += arr[from + k * D + j] || 0; o[k] = s / D; } return o; };
+  const tD = avg(tail, L - Ld * D, Ld), base = Math.max(0, lo - L), xD = avg(x, base, Math.ceil((hi - base) / D) + 1);
+  let te = 0; for (const v of tD) te += v * v;
+  let bestD = Math.round((expect - base) / D), bv = -Infinity;
+  for (let od = Math.ceil((lo - base) / D); od * D + base <= hi; od++) { let s = 0, n2 = 0; for (let k = 0; k < Ld; k++) { const v = xD[od - Ld + k]; s += v * tD[k]; n2 += v * v; } const c = s / Math.sqrt(n2 * te + 1e-20); if (c > bv) { bv = c; bestD = od; } }
+  const c0 = base + bestD * D; let best = c0; bv = -Infinity;
+  for (let o = Math.max(lo, c0 - 2 * D); o <= Math.min(hi, c0 + 2 * D); o++) { let s = 0, n2 = 0; for (let k = 0; k < L; k++) { const v = x[o - L + k]; s += v * tail[k]; n2 += v * v; } const c = s / Math.sqrt(n2 * e2 + 1e-20); if (c > bv) { bv = c; best = o; } }
+  return best;
+}
+async function readSlices(n, slice, st, prog, frameSec) {   // slice(i) -> { buf, lead (seconds into the piece where the last piece ended), last }
+  const sr = st.sr, L = Math.round(sr * 0.5), TRIM = Math.round(sr * 0.15); let tail = null;
+  for (let i = 0; i < n; i++) {
+    const { buf, lead, last } = await slice(i);
+    let x = await decodeMono(buf, sr);
+    if (tail) x = x.subarray(align(tail, x, Math.round(lead * sr)));
+    if (!last) x = x.subarray(0, Math.max(0, x.length - TRIM));     // a decoder's last frame of a piece is incomplete
+    await st.append(x, true); tail = x.slice(Math.max(0, x.length - L)); prog((i + 1) / n); await tick();
   }
-  return out;
+}
+const MP3_BR = [[0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320], [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160]];
+const MP3_SR = { 3: [44100, 48000, 32000], 2: [22050, 24000, 16000], 0: [11025, 12000, 8000] };
+function mp3Frame(b, p) {   // length of the MPEG layer 3 frame starting at p, or 0
+  if (p + 4 > b.length || b[p] !== 0xFF || (b[p + 1] & 0xE0) !== 0xE0) return 0;
+  const ver = (b[p + 1] >> 3) & 3, layer = (b[p + 1] >> 1) & 3, bi = b[p + 2] >> 4, si = (b[p + 2] >> 2) & 3, pad = (b[p + 2] >> 1) & 1;
+  if (ver === 1 || layer !== 1 || bi === 0 || bi === 15 || si === 3) return 0;
+  const br = MP3_BR[ver === 3 ? 0 : 1][bi] * 1000, sr = MP3_SR[ver][si];
+  return Math.floor((ver === 3 ? 144 : 72) * br / sr) + pad;
+}
+function mp3Sync(b, from) { for (let p = from; p + 4 < b.length; p++) { const n = mp3Frame(b, p); if (n && mp3Frame(b, p + n) && mp3Frame(b, p + n + mp3Frame(b, p + n))) return p; } return -1; }
+async function sniff(file) {
+  const h = new Uint8Array(await file.slice(0, 65536).arrayBuffer()), t = (o, s) => String.fromCharCode(...h.subarray(o, o + s.length)) === s;
+  if (t(4, 'ftyp')) return 'm4a';
+  let start = 0; if (t(0, 'ID3')) start = 10 + ((h[6] & 127) << 21 | (h[7] & 127) << 14 | (h[8] & 127) << 7 | (h[9] & 127));
+  if (start < h.length ? mp3Sync(h, start) >= 0 : true) return { kind: 'mp3', start };
+  return null;
+}
+async function readMp3(file, start, dur, st, prog) {
+  const h = new Uint8Array(await file.slice(start, start + 65536).arrayBuffer()), p0 = Math.max(0, mp3Sync(h, 0)), ver = (h[p0 + 1] >> 3) & 3, nsr = (MP3_SR[ver] || MP3_SR[3])[(h[p0 + 2] >> 2) & 3] || 44100, frameSec = (ver === 3 ? 1152 : 576) / nsr;
+  const rate = (file.size - start) / Math.max(1, dur), S = Math.max(1 << 20, Math.round(rate * 180)), OV = Math.round(rate * 1.5), n = Math.ceil((file.size - start) / S);
+  await readSlices(n, async i => {
+    const a = start + i * S, b = Math.min(file.size, a + S), s0 = Math.max(start, a - OV);
+    const raw = new Uint8Array(await file.slice(s0, b).arrayBuffer()), p = i ? Math.max(0, mp3Sync(raw, 0)) : 0;
+    return { buf: raw.slice(p).buffer, lead: (a - s0 - p) / rate - 0.15, last: i === n - 1 };
+  }, st, prog, frameSec);
+}
+async function mp4Info(file) {   // finds the AAC track's sample table, enough to cut it into ADTS pieces
+  const box = async (o, len) => new DataView(await file.slice(o, o + len).arrayBuffer());
+  let o = 0, moov = null;
+  while (o + 8 <= file.size) {
+    const h = await box(o, 16); let sz = h.getUint32(0); const ty = String.fromCharCode(h.getUint8(4), h.getUint8(5), h.getUint8(6), h.getUint8(7));
+    if (sz === 1) sz = Number(h.getBigUint64(8)); else if (sz === 0) sz = file.size - o;
+    if (sz < 8) return null;
+    if (ty === 'moov') { moov = new DataView(await file.slice(o, o + sz).arrayBuffer()); break; }
+    o += sz;
+  }
+  if (!moov) return null;
+  const kids = (s, e) => { const out = []; let p = s; while (p + 8 <= e) { let sz = moov.getUint32(p); const ty = String.fromCharCode(moov.getUint8(p + 4), moov.getUint8(p + 5), moov.getUint8(p + 6), moov.getUint8(p + 7)); let hd = 8; if (sz === 1) { sz = Number(moov.getBigUint64(p + 8)); hd = 16; } if (sz < 8) break; out.push({ ty, s: p + hd, e: Math.min(e, p + sz) }); p += sz; } return out; };
+  const find = (list, ty) => list.find(b => b.ty === ty);
+  for (const trak of kids(8, moov.byteLength).filter(b => b.ty === 'trak')) {
+    const mdia = find(kids(trak.s, trak.e), 'mdia'); if (!mdia) continue; const mk = kids(mdia.s, mdia.e), hdlr = find(mk, 'hdlr');
+    if (!hdlr || String.fromCharCode(...[0, 1, 2, 3].map(k => moov.getUint8(hdlr.s + 8 + k))) !== 'soun') continue;
+    const mdhd = find(mk, 'mdhd'), v1 = moov.getUint8(mdhd.s) === 1, ts = moov.getUint32(mdhd.s + (v1 ? 20 : 12)), du = v1 ? Number(moov.getBigUint64(mdhd.s + 24)) : moov.getUint32(mdhd.s + 16);
+    const stbl = find(kids(find(mk, 'minf').s, find(mk, 'minf').e), 'stbl'), sk = kids(stbl.s, stbl.e);
+    const stsd = find(sk, 'stsd'), entry = kids(stsd.s + 8, stsd.e)[0]; if (!entry || entry.ty !== 'mp4a') return null;
+    let esdsB = null; for (const skip of [28, 44, 64]) { esdsB = kids(entry.s + skip, entry.e).find(b => b.ty === 'esds'); if (esdsB) break; }
+    if (!esdsB) return null;
+    const desc = p => { const tag = moov.getUint8(p); let len = 0, q = p + 1, c; do { c = moov.getUint8(q++); len = len << 7 | c & 127; } while (c & 128 && q < p + 5); return { tag, s: q, e: q + len }; };
+    let es = desc(esdsB.s + 4); if (es.tag !== 3) return null;
+    const fl = moov.getUint8(es.s + 2); let q = es.s + 3 + (fl & 128 ? 2 : 0); if (fl & 64) q += 1 + moov.getUint8(q); if (fl & 32) q += 2;
+    const dc = desc(q); if (dc.tag !== 4) return null; const ds = desc(dc.s + 13); if (ds.tag !== 5 || ds.e - ds.s < 2) return null;
+    const asc = [moov.getUint8(ds.s), moov.getUint8(ds.s + 1)];
+    const ot = asc[0] >> 3, fi = (asc[0] & 7) << 1 | asc[1] >> 7, ch = asc[1] >> 3 & 15; if (fi > 12 || ot === 31) return null;
+    const stsz = find(sk, 'stsz'), fixed = moov.getUint32(stsz.s + 4), count = moov.getUint32(stsz.s + 8), sizes = new Uint32Array(count);
+    for (let i = 0; i < count; i++) sizes[i] = fixed || moov.getUint32(stsz.s + 12 + i * 4);
+    const co = find(sk, 'stco') || find(sk, 'co64'), big = co.ty === 'co64', nc = moov.getUint32(co.s + 4), chunks = Array.from({ length: nc }, (_, i) => big ? Number(moov.getBigUint64(co.s + 8 + i * 8)) : moov.getUint32(co.s + 8 + i * 4));
+    const stsc = find(sk, 'stsc'), ne = moov.getUint32(stsc.s + 4), sc = Array.from({ length: ne }, (_, i) => [moov.getUint32(stsc.s + 8 + i * 12), moov.getUint32(stsc.s + 12 + i * 12)]);
+    const offs = new Float64Array(count); let si = 0;
+    for (let c = 0, e = 0; c < nc && si < count; c++) { while (e + 1 < ne && sc[e + 1][0] <= c + 1) e++; let p = chunks[c]; for (let k = 0; k < sc[e][1] && si < count; k++) { offs[si] = p; p += sizes[si++]; } }
+    return { kind: 'm4a', ot: ot === 5 || ot === 29 ? 2 : Math.min(ot, 4), fi, ch: ch || 2, sizes, offs, duration: du / ts, nativeSr: [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350][fi] };
+  }
+  return null;
+}
+async function readM4a(file, m, st, prog) {
+  const F = Math.round(m.nativeSr * 180 / 1024), OV = Math.round(m.nativeSr * 1.5 / 1024), N = m.sizes.length, n = Math.ceil(N / F);
+  await readSlices(n, async i => {
+    const a = i * F, b = Math.min(N, a + F), s0 = Math.max(0, a - OV), lo = m.offs[s0], hi = m.offs[b - 1] + m.sizes[b - 1];
+    const raw = new Uint8Array(await file.slice(lo, hi).arrayBuffer()); let len = 0; for (let k = s0; k < b; k++) len += m.sizes[k] + 7;
+    const out = new Uint8Array(len); let w = 0;
+    for (let k = s0; k < b; k++) {
+      const sz = m.sizes[k], fl = sz + 7, p = m.offs[k] - lo;
+      out.set([0xFF, 0xF1, (m.ot - 1) << 6 | m.fi << 2 | m.ch >> 2, (m.ch & 3) << 6 | fl >> 11, fl >> 3 & 255, (fl & 7) << 5 | 0x1F, 0xFC], w); out.set(raw.subarray(p, p + sz), w + 7); w += fl;
+    }
+    return { buf: out.buffer, lead: (a - s0) * 1024 / m.nativeSr - 0.15, last: i === n - 1 };
+  }, st, prog, 1024 / m.nativeSr);
+}
+async function readWhole(file, st, prog) {
+  const x = await decodeMono(await file.arrayBuffer(), st.sr), B = st.sr * 60;
+  for (let a = 0; a < x.length; a += B) { await st.append(x.subarray(a, Math.min(x.length, a + B)), true); prog(Math.min(1, (a + B) / x.length)); await tick(); }
 }
 function mediaDuration(file) {
   return new Promise(res => {
@@ -261,74 +417,98 @@ function mediaDuration(file) {
     a.preload = 'metadata'; a.onloadedmetadata = () => end(isFinite(a.duration) ? a.duration : 0); a.onerror = () => end(0); setTimeout(() => end(0), 6000); a.src = u;
   });
 }
-function excerpt(d, sr) {   // twelve 30 s samples spread over the file, for choosing the preset
-  const piece = 30 * sr, k = Math.min(12, Math.floor(d.length / piece));
-  if (k < 2) return toF32(d, 0, d.length);
-  const out = new Float32Array(k * piece);
-  for (let i = 0; i < k; i++) { const a = Math.floor((d.length - piece) * i / (k - 1)); out.set(toF32(d, a, a + piece), i * piece); }
-  return out;
+async function probe(file) {   // { kind, duration, ... } without decoding the file
+  const w = await wavInfo(file).catch(() => null); if (w) return w;
+  const s = await sniff(file).catch(() => null);
+  if (s === 'm4a') { const m = await mp4Info(file).catch(() => null); if (m) return m; }
+  const duration = (await mediaDuration(file)) || file.size / 16000;
+  if (s && s.kind === 'mp3') return { kind: 'mp3', start: s.start, duration };
+  return { kind: 'other', duration };
 }
-function chunkCuts(d, sr, C) {  // piece boundaries in the quietest half second near each nominal cut
-  const cuts = [0], fr = Math.round(sr * 0.02), win = 15 * sr;
-  for (let t = C; t < d.length - C * 0.3; t += C) {
-    const a = Math.max(cuts[cuts.length - 1] + 30 * sr, t - win), b = Math.min(d.length, t + win), F = Math.floor((b - a) / fr);
-    let best = t, bv = Infinity, run = 0; const e = new Float64Array(F);
-    for (let k = 0; k < F; k++) { let s = 0; for (let i = a + k * fr, j = i + fr; i < j; i++) s += d[i] * d[i]; e[k] = s; run += s; if (k >= 25) run -= e[k - 25]; if (k >= 24 && run < bv) { bv = run; best = a + (k - 12) * fr; } }
-    cuts.push(best); t = best;
+function chunkCuts(st, C) {  // piece boundaries in the quietest half second near each nominal cut (from the stored 20 ms levels)
+  const lv = st.lv, fr = st.fr, cuts = [0], win = Math.round(15 / 0.02), Cf = Math.round(C / fr), Nf = lv.length;
+  for (let t = Cf; t < Nf - Cf * 0.3; t += Cf) {
+    const a = Math.max(cuts[cuts.length - 1] / fr + 1500, t - win), b = Math.min(Nf, t + win); let best = t, bv = Infinity, run = 0;
+    for (let k = a; k < b; k++) { run += Math.pow(10, lv[k] / 10); if (k - 25 >= a) run -= Math.pow(10, lv[k - 25] / 10); if (k - a >= 24 && run < bv) { bv = run; best = k - 12; } }
+    cuts.push(best * fr); t = best;
   }
-  cuts.push(d.length); return cuts;
+  cuts.push(st.length); return cuts;
 }
-function mp3Encoder(sr) {
+async function mp3Sink(sr, mem) {
   if (!window.lamejs) return null;
-  const enc = new lamejs.Mp3Encoder(1, sr, 128), parts = [], blk = 1152 * 40, pcm = new Int16Array(blk);
+  const root = mem ? null : await opfsReady, enc = new lamejs.Mp3Encoder(1, sr, 128), parts = [], blk = 1152 * 40, pcm = new Int16Array(blk); let w = null, fh = null;
+  if (root) { try { fh = await root.getFileHandle('cf-mp3-' + Date.now().toString(36), { create: true }); w = await fh.createWritable(); } catch (e) { w = null; } }
+  const put = async out => { if (!out.length) return; const b = new Uint8Array(out); if (w) await w.write(b); else parts.push(b); };
   return {
-    push(y) { for (let i = 0; i < y.length; i += blk) { const n = Math.min(blk, y.length - i); for (let j = 0; j < n; j++) { const v = y[i + j]; pcm[j] = v >= 1 ? 32767 : v <= -1 ? -32768 : Math.round(v * 32767); } const out = enc.encodeBuffer(n === blk ? pcm : pcm.subarray(0, n)); if (out.length) parts.push(new Uint8Array(out)); } },
-    end() { const out = enc.flush(); if (out.length) parts.push(new Uint8Array(out)); return new Blob(parts, { type: 'audio/mpeg' }); }
+    async push(y) { for (let i = 0; i < y.length; i += blk) { const n = Math.min(blk, y.length - i); for (let j = 0; j < n; j++) { const v = y[i + j]; pcm[j] = v >= 1 ? 32767 : v <= -1 ? -32768 : Math.round(v * 32767); } await put(enc.encodeBuffer(n === blk ? pcm : pcm.subarray(0, n))); } },
+    async end() { await put(enc.flush()); if (w) { await w.close(); return new Blob([await fh.getFile()], { type: 'audio/mpeg' }); } return new Blob(parts, { type: 'audio/mpeg' }); }
   };
 }
 async function loadLong(f, info, dur) {
-  const bar = f.el.querySelector('.prog i'), meta = f.el.querySelector('.meta'), cap = info ? CAP.wav : CAP.other;
+  const bar = f.el.querySelector('.prog i'), meta = f.el.querySelector('.meta'), sr = MOBILE ? 32000 : info.kind === 'wav' && (info.sr === 44100 || info.sr === 48000) ? info.sr : 44100;
+  // the file needs room for itself, the polished copy and the MP3 (about 2.3x its 16-bit size at the peak)
+  const need = dur * sr * 2 * 2.4, est = await (navigator.storage && navigator.storage.estimate ? navigator.storage.estimate().catch(() => null) : null);
+  const room = est && est.quota ? est.quota - (est.usage || 0) : Infinity, disk = !!(await opfsReady) && room > need;
+  f.mem = !disk;
+  const streamed = info.kind !== 'other', cap = streamed ? (disk ? CAP.disk : CAP.mem) : CAP.whole;
+  const gb = v => (v / 1e9).toFixed(1) + ' GB';
   if (dur / 60 > cap) {
     meta.innerHTML = '<span class="err"></span>';
-    meta.firstChild.textContent = `This recording is ${Math.round(dur / 60)} minutes long. On this ${DEV} the app can handle about ${cap} minutes${info ? '' : ' of MP3 or M4A'}` + (info ? '. Split it into parts, or use a computer.' : ` (${CAP.wav} minutes as WAV). Split it into parts, save it as WAV, or use a computer.`);
+    meta.firstChild.textContent = `This recording is ${Math.round(dur / 60)} minutes long. On this ${DEV} the app can take about ${cap} minutes` + (streamed ? '' : ` of this file type (${disk ? CAP.disk : CAP.mem} minutes as WAV, MP3 or M4A)`) + '. ' + (!disk && (await opfsReady) && room < need ? `To work on it in pieces the app needs about ${gb(need)} of free storage, and this browser lets it use ${gb(Math.max(0, room))}. Free up space or install the app to your home screen (installed apps get more), or split the file.` : 'Split it into parts' + (MOBILE ? ', or use a computer.' : '.'));
     f.el.querySelector('.prog').hidden = true; return;
   }
   awake(true);
   try {
-    const sr = info ? (MOBILE ? 32000 : info.sr === 44100 || info.sr === 48000 ? info.sr : 44100) : WORK_SR;
     meta.textContent = `Long recording (${fmt(dur)}), reading it in pieces…`;
-    const d = info ? await readWavLong(f.file, info, sr, p => bar.style.width = (5 + p * 80).toFixed(1) + '%') : await decodeLong(f.file, sr, p => bar.style.width = (40 + p * 45).toFixed(1) + '%');
-    f.x = d; f.sr = sr; f.long = true; meta.textContent = 'Listening to the recording…'; await tick();
-    f.a = E.analyze(excerpt(d, sr), sr);
-    const blocks = []; for (let a = 0; a < d.length; a += sr * 300) { blocks.push(E.loudnessBlocks(toF32(d, a, Math.min(d.length, a + sr * 300)), sr)); await tick(); }
-    f.a.lufs = E.loudnessOf(blocks); f.a.duration = d.length / sr;
+    const p = v => bar.style.width = (5 + v * 85).toFixed(1) + '%';
+    let st = await Store.make(sr, dur * sr * 1.03 + sr, f.mem);
+    try {
+      if (info.kind === 'wav') await readWav(f.file, info, st, p);
+      else if (info.kind === 'mp3') await readMp3(f.file, info.start, dur, st, p);
+      else if (info.kind === 'm4a') await readM4a(f.file, info, st, p);
+      else await readWhole(f.file, st, p);
+    } catch (e) {   // a decoder that will not take pieces: decode the whole file if it fits
+      console.error(e); await st.drop();
+      if (e.name === 'QuotaExceededError' && dur / 60 <= CAP.mem) { f.mem = true; st = await Store.make(sr, dur * sr * 1.03 + sr, true); await (info.kind === 'wav' ? readWav(f.file, info, st, p) : info.kind === 'mp3' ? readMp3(f.file, info.start, dur, st, p) : info.kind === 'm4a' ? readM4a(f.file, info, st, p) : readWhole(f.file, st, p)); await st.done(); }
+      else if (info.kind === 'other' || dur / 60 > CAP.whole) throw e;
+      else { st = await Store.make(sr, dur * sr * 1.03 + sr, f.mem || e.name === 'QuotaExceededError'); await readWhole(f.file, st, p); }
+    }
+    if (st.w || st.d && !st.lv) await st.done();
+    f.x = st; f.sr = sr; f.long = true; meta.textContent = 'Listening to the recording…'; await tick();
+    const piece = 30 * sr, k = Math.min(12, Math.floor(st.length / piece)), ex = new Float32Array(Math.max(1, k) * piece);
+    if (k < 2) ex.set((await st.read(0, piece)).subarray(0, ex.length));
+    else for (let i = 0; i < k; i++) { const a = Math.floor((st.length - piece) * i / (k - 1)); ex.set(await st.read(a, a + piece), i * piece); }
+    f.a = E.analyze(ex, sr); f.a.lufs = E.loudnessOf(st.blocks); f.a.duration = st.length / sr;
     f.pz = pauses(f); f.a.longPauses = f.pz.length; f.a.longPauseSec = f.pz.reduce((s, [a, b]) => s + b - a, 0);
     f.key = f.a.preset; render(f); $('#all').disabled = false;
-    const p = document.createElement('p'); p.className = 'mnote'; p.textContent = `Long recording: the app polishes it in parts of a few minutes each, cut in quiet moments, then sets the loudness over the whole file.`; f.el.querySelector('.status').before(p);
+    const n = document.createElement('p'); n.className = 'mnote'; n.textContent = `Long recording: the app polishes it in parts of a few minutes each, cut in quiet moments, then sets the loudness over the whole file${disk ? '. The parts are kept in this app\'s storage on your device, not in memory' : ''}.`; f.el.querySelector('.status').before(n);
   } finally { awake(false); }
 }
 async function polishLong(f, opts, report) {
-  const d = f.x, sr = f.sr, cuts = chunkCuts(d, sr, sr * (MOBILE ? 180 : 300)), P = cuts.length - 1;
-  const y = new Int16Array(d.length), parts = [], blocks = []; let w = 0, pausesCut = 0, secondsCut = 0;
+  const d = f.x, sr = f.sr, cuts = chunkCuts(d, sr * (MOBILE ? 180 : 300)), P = cuts.length - 1;
+  const parts = [], blocks = []; let pausesCut = 0, secondsCut = 0;   // each part's pre-loudness audio is its own small file, deleted once used
   for (let i = 0; i < P; i++) {
-    const r = await E.process(toF32(d, cuts[i], cuts[i + 1]), sr, { ...opts, noLoudness: true }, (m, p) => report(`${m} (part ${i + 1} of ${P})`, (i + p) / P * 0.8));
+    const r = await E.process(await d.read(cuts[i], cuts[i + 1]), sr, { ...opts, noLoudness: true }, (m, p) => report(`${m} (part ${i + 1} of ${P})`, (i + p) / P * 0.8));
     pausesCut += r.stats.pausesCut || 0; secondsCut += r.stats.secondsCut || 0; blocks.push(E.loudnessBlocks(r.y, sr));
     let pk = 0; for (let j = 0; j < r.y.length; j++) { const v = Math.abs(r.y[j]); if (v > pk) pk = v; }
     const sc = pk > 0.999 ? 0.999 / pk : 1; if (sc !== 1) for (let j = 0; j < r.y.length; j++) r.y[j] *= sc;
-    f32ToI16(r.y, y, w); parts.push({ a: w, n: r.y.length, sc }); w += r.y.length;
+    const ps = await Store.make(sr, r.y.length, f.mem); await ps.append(r.y); await ps.done(); parts.push({ ps, n: r.y.length, sc });
   }
-  const g = E.fromDb(E.TARGET_LUFS - E.loudnessOf(blocks)), enc = mp3Encoder(sr), after = []; let tpMax = -99;
+  const w = parts.reduce((s, p) => s + p.n, 0);
+  const g = E.fromDb(E.TARGET_LUFS - E.loudnessOf(blocks)), enc = await mp3Sink(sr, f.mem), out = await Store.make(sr, w, f.mem), after = []; let tpMax = -99;
   for (let i = 0; i < P; i++) {
-    const { a, n, sc } = parts[i], pre = toF32(y, a, a + n), k = g / sc; for (let j = 0; j < n; j++) pre[j] *= k;
-    let ceil = E.TARGET_TP - 1.0, out = null, tp = 0;
-    for (let pass = 0; pass < 3; pass++) { out = Float32Array.from(pre); E.limit(out, sr, ceil); tp = E.truePeak(out); if (tp <= E.TARGET_TP - 0.05) break; ceil -= tp - E.TARGET_TP + 0.2; }
-    if (tp > E.TARGET_TP) { const gg = E.fromDb(E.TARGET_TP - 0.1 - tp); for (let j = 0; j < n; j++) out[j] *= gg; tp = E.truePeak(out); }
-    after.push(E.loudnessBlocks(out, sr)); tpMax = Math.max(tpMax, tp); f32ToI16(out, y, a); if (enc) enc.push(out);
+    const { ps, n, sc } = parts[i], x = await ps.read(0, n), k = g / sc; await ps.drop(); for (let j = 0; j < n; j++) x[j] *= k;
+    let ceil = E.TARGET_TP - 1.0, y = null, tp = 0;
+    for (let pass = 0; pass < 3; pass++) { y = Float32Array.from(x); E.limit(y, sr, ceil); tp = E.truePeak(y); if (tp <= E.TARGET_TP - 0.05) break; ceil -= tp - E.TARGET_TP + 0.2; }
+    if (tp > E.TARGET_TP) { const gg = E.fromDb(E.TARGET_TP - 0.1 - tp); for (let j = 0; j < n; j++) y[j] *= gg; tp = E.truePeak(y); }
+    after.push(E.loudnessBlocks(y, sr)); tpMax = Math.max(tpMax, tp); await out.append(y, true); if (enc) await enc.push(y);
     report(enc ? 'Setting podcast loudness and making the MP3' : 'Setting podcast loudness', 0.8 + 0.2 * (i + 1) / P); await tick();
   }
-  return { y: y.subarray(0, w), mp3: enc ? enc.end() : null, stats: { before: { lufs: f.a.lufs, dur: d.length / sr }, after: { lufs: E.loudnessOf(after), tp: tpMax, dur: w / sr }, pausesCut, secondsCut } };
+  await out.done();
+  return { y: out, mp3: enc ? await enc.end() : null, stats: { before: { lufs: f.a.lufs, dur: d.length / sr }, after: { lufs: E.loudnessOf(after), tp: tpMax, dur: out.length / sr }, pausesCut, secondsCut } };
 }
 
+if (location.hostname === 'localhost') window.__cf = { probe, Store, readMp3, readM4a, readWav, decodeMono, opfsReady };
 async function decode(file) {
   const buf = await file.arrayBuffer();
   const ctx = new OfflineAudioContext(1, WORK_SR, WORK_SR);
@@ -354,8 +534,7 @@ function addFiles(list) {
 
 async function load(f) {
   try {
-    const info = await wavInfo(f.file).catch(() => null);
-    const dur = info ? info.duration : (await mediaDuration(f.file)) || f.file.size / 16000;
+    const info = await probe(f.file), dur = info.duration;
     if (dur / 60 > LONG_MIN) return await loadLong(f, info, dur);
     const { x, sr } = await decode(f.file); f.x = x; f.sr = sr;
     await new Promise(r => setTimeout(r, 30));
@@ -428,7 +607,8 @@ function draw(f) {
   const rows = [[f.x, 8, ghost, 'Before']]; if (f.y) rows.push([f.y, 22 + rowH, wave, 'After']);
   g.font = '13px Inter, sans-serif';
   f.env ||= new Map();
-  const envs = rows.map(([sig]) => { const c = Math.max(1, Math.floor(W * (sig.length / f.sr) / total / 2)), key = (sig === f.x ? 'x' : 'y') + c; if (!f.env.has(key)) f.env.set(key, envelope(sig, c)); return f.env.get(key); });
+  const fromEnv = (E, c) => { const o = new Float32Array(c); for (let k = 0; k < c; k++) { const a = Math.floor(k * E.length / c), b = Math.max(a + 1, Math.floor((k + 1) * E.length / c)); let m = 0; for (let i = a; i < b && i < E.length; i++) if (E[i] > m) m = E[i]; o[k] = m; } return o; };
+  const envs = rows.map(([sig]) => { const c = Math.max(1, Math.floor(W * (sig.length / f.sr) / total / 2)), key = (sig === f.x ? 'x' : 'y') + c; if (!f.env.has(key)) f.env.set(key, sig.env ? fromEnv(sig.env, c) : envelope(sig, c)); return f.env.get(key); });
   let peak = 0; for (const e of envs) for (const v of e) peak = Math.max(peak, v); peak = peak || 1;
   g.lineJoin = 'round';
   rows.forEach(([sig, top, color, name], r) => {
@@ -446,9 +626,8 @@ function draw(f) {
   });
 }
 function pauses(f) { // long pauses on the original, for the picture
-  const n = Math.round(f.sr * 0.02), F = Math.floor(f.x.length / n), lv = new Float32Array(F);
-  const k = f.x instanceof Int16Array ? 1 / 1073741824 : 1;
-  for (let i = 0; i < F; i++) { let s = 0; for (let j = i * n; j < (i + 1) * n; j++) s += f.x[j] * f.x[j]; lv[i] = 10 * Math.log10(s * k / n + 1e-20); }
+  let lv = f.x.lv, F = lv ? lv.length : 0;
+  if (!lv) { const n = Math.round(f.sr * 0.02); F = Math.floor(f.x.length / n); lv = new Float32Array(F); for (let i = 0; i < F; i++) { let s = 0; for (let j = i * n; j < (i + 1) * n; j++) s += f.x[j] * f.x[j]; lv[i] = 10 * Math.log10(s / n + 1e-20); } }
   const gate = f.a.noise + Math.max(8, Math.min(14, f.a.snr / 2)), out = []; let st = -1;
   for (let i = 0; i <= F; i++) { const q = i < F && lv[i] < gate; if (q && st < 0) st = i; if (!q && st >= 0) { if ((i - st) * 0.02 > 1) out.push([st * 0.02, i * 0.02]); st = -1; } }
   return out;
@@ -462,7 +641,7 @@ async function polish(f) {
     const o = { settings: s, denoise: q('-n').checked, enhance: q('-e').checked, trim: q('-t').checked, maxPause: +q('-m').value };
     let r;
     if (f.long) {
-      f.y = null; f.env = null;
+      if (f.y && f.y.drop) f.y.drop(); f.y = null; f.env = null;
       r = await polishLong(f, o, (msg, p) => { bar.style.width = (p * 100).toFixed(1) + '%'; st.textContent = msg + '…'; });
       f.y = r.y; f.mp3 = r.mp3; draw(f);
     } else {
@@ -481,7 +660,7 @@ async function polish(f) {
     if (f.mp3) q('-sv').hidden = false;
     else st.innerHTML += ' <span class="err">The MP3 maker did not load, so the file cannot be saved. Check your internet connection and reload the page.</span>';
     f.done = true;
-  } catch (e) { st.innerHTML = `<span class="err">Something went wrong while processing. If the file is very long (over ${MOBILE ? (PHONE ? 35 : 75) : 90} minutes), try splitting it.</span>`; console.error(e); }
+  } catch (e) { if (e && e.name === 'QuotaExceededError') st.innerHTML = '<span class="err">The device ran out of storage space for this recording. Free up some space (or install the app to your home screen, which gives it more room) and try again, or split the file.</span>'; else st.innerHTML = `<span class="err">Something went wrong while processing. If the file is very long (over ${MOBILE ? (PHONE ? 35 : 75) : 90} minutes), try splitting it.</span>`; console.error(e); }
   awake(false); q('-go').disabled = false; q('-go').textContent = 'Polish again';
 }
 
@@ -552,7 +731,9 @@ function reelPanel(f) {
   </div>`;
   f.people ||= [{ name: 'Victor Ojo', photo: null }]; f.tov ||= {}; f.beds ||= {};
   const q = s => R.querySelector('#' + id + s), st = R.querySelector('.status'), prog = R.querySelector('.prog'), bar = prog.querySelector('i');
-  const src = () => { const d = f.y || f.x; return { x: f.long ? new PCM(d) : d, sr: f.sr, tag: f.y ? 'polished' : 'original' }; };
+  const views = new Map();
+  const src = () => { const d = f.y || f.x, tag = f.y ? 'polished' : 'original'; if (!f.long) return { x: d, sr: f.sr, tag }; if (!views.has(d)) views.set(d, new View(d, () => refresh())); return { x: views.get(d), sr: f.sr, tag }; };
+  const ensureClip = async () => { if (!f.long) return; const s = +q('-rst').value, e = Math.max(s + 3, +q('-ren').value); await src().x.ensure(s * f.sr, e * f.sr); };
   const kindOf = () => Reel.THEMES[q('-rth').value].group;
   let busy = false; const idle = () => { if (busy) { busy = false; awake(false); } };
   const setP = (m, p) => { if (!busy) { busy = true; awake(true); } prog.hidden = false; bar.style.width = (p * 100).toFixed(1) + '%'; st.textContent = m + '…'; };
@@ -635,9 +816,9 @@ function reelPanel(f) {
     });
   }
   let hearing = null;
-  function hear([a, b]) {
+  async function hear([a, b]) {
     if (hearing) { try { hearing.stop(); } catch (e) {} hearing = null; }
-    const { x, sr } = src(), seg = x.slice(Math.floor(a * sr), Math.floor(b * sr)), ac = Reel.audioCtx(), bf = ac.createBuffer(1, seg.length, sr);
+    const { x, sr } = src(), seg = x.read ? await x.read(a * sr, b * sr) : x.slice(Math.floor(a * sr), Math.floor(b * sr)), ac = Reel.audioCtx(), bf = ac.createBuffer(1, seg.length, sr);
     bf.copyToChannel(seg, 0); const s = ac.createBufferSource(); s.buffer = bf; s.connect(ac.destination); s.start(); s.onended = () => s.disconnect(); hearing = s;
   }
   function turns() {
@@ -674,8 +855,14 @@ function reelPanel(f) {
   q('-rvo').addEventListener('click', async () => {
     const vs = R.querySelector('.vstat'); q('-rvo').disabled = true; awake(true);
     try {
-      const { x, sr } = src();
-      f.V = await Reel.voices(f.T, x, sr, f.people.length, (m, p) => vs.textContent = `${m}… ${Math.round(p * 100)}%`);
+      let { x, sr } = src(), T = f.T, a0 = 0;
+      if (x.read) {   // long recording: learn the voices from ten minutes around this clip
+        const c0 = +q('-rst').value, c1 = +q('-ren').value; a0 = Math.max(0, c0 - 300); const a1 = Math.min(x.length / sr, c1 + 300);
+        x = await x.read(a0 * sr, a1 * sr); T = { ...f.T, segs: f.T.segs.filter(g => g.start >= a0 && g.end <= a1).map(g => ({ ...g, start: g.start - a0, end: g.end - a0 })) };
+      }
+      const V = await Reel.voices(T, x, sr, f.people.length, (m, p) => vs.textContent = `${m}… ${Math.round(p * 100)}%`);
+      if (a0) { V.pieces.forEach(p => { p.s += a0; p.e += a0; }); V.voices.forEach(v => { v.hear = v.hear.map(t => t + a0); }); }
+      f.V = V;
       f.vmap = f.V.voices.map((v, i) => i < f.people.length ? i : 0); f.tov = {};
       vs.textContent = f.V.voices.length < f.people.length ? `I could only hear ${f.V.voices.length} voice${f.V.voices.length > 1 ? 's' : ''}. Set the speaker for each line below if needed.` : 'Done. The busiest voice is set to the host. Click Hear to check, and swap them if needed.';
       renderVoices(); renderTurns(); refresh();
@@ -708,7 +895,7 @@ function reelPanel(f) {
   });
   q('-rpv').addEventListener('click', async () => {
     if (stopper) { stopper(); stopper = null; q('-rpv').textContent = 'Play preview'; return; }
-    await Reel.ready(q('-rth').value); await ensureMusic(); vid.hidden = true; q('-rpv').textContent = 'Stop';
+    await Reel.ready(q('-rth').value); await ensureMusic(); await ensureClip(); vid.hidden = true; q('-rpv').textContent = 'Stop';
     try { stopper = await Reel.play(state(), cv, () => { stopper = null; q('-rpv').textContent = 'Play preview'; }); }
     catch (e) { q('-rpv').textContent = 'Play preview'; q('-rstat').textContent = e.message; }
   });
@@ -716,7 +903,7 @@ function reelPanel(f) {
     const rs = q('-rstat'); if (stopper) { stopper(); stopper = null; }
     q('-rmk').disabled = true; q('-rvs').hidden = true; vid.hidden = true;
     try {
-      await Reel.ready(q('-rth').value); await ensureMusic(); const S = state();
+      await Reel.ready(q('-rth').value); await ensureMusic(); await ensureClip(); const S = state();
       const keep = MOBILE ? 'Keep the screen on and this app open.' : 'Keep this tab open and visible.';
       rs.textContent = `Recording the video in real time (${Math.round(S.dur + Reel.END)} s). ${keep}`; awake(true);
       const out = await Reel.record(S, cv, p => { rs.textContent = `Recording… ${Math.round(p * 100)}%. ${keep}`; }).finally(() => awake(false));

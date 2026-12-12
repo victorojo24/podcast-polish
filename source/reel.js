@@ -56,6 +56,7 @@ const Reel = (() => {
         vad.acceptWaveform(x.subarray(i, i + 512)); take();
         if (i % (16000 * 20) < 512) postMessage({ type: 'asr', p: i / x.length });
       }
+      if (e.data.final === false) { postMessage({ type: 'part', segs }); return; }   // more pieces of a long recording follow
       vad.flush(); take(); vad.reset();
       postMessage({ type: 'done', segs });
     } catch (err) { postMessage({ type: 'error', message: String(err && err.message || err) }); }
@@ -63,15 +64,6 @@ const Reel = (() => {
   let worker = null;
   function base() { return location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, ''); }
   async function to16k(x, sr) {
-    if (x.d) {   // long recording kept as 16-bit: resample a minute at a time
-      const B = sr * 60, P = Math.round(sr * 0.05), q = 16000 / sr, out = new Float32Array(Math.ceil(x.length * q) + 16); let w = 0;
-      for (let a = 0; a < x.length; a += B) {
-        const s0 = Math.max(0, a - P), s1 = Math.min(x.length, a + B + P), y = await to16k(x.slice(s0, s1), sr);
-        const o0 = Math.round((a - s0) * q), end = Math.round(Math.min(x.length, a + B) * q), seg = y.subarray(o0, Math.min(y.length, o0 + end - w));
-        out.set(seg, w); w += seg.length;
-      }
-      return out.subarray(0, w);
-    }
     if (sr === 16000) return x;
     const n = Math.ceil(x.length * 16000 / sr), ctx = new OfflineAudioContext(1, n, 16000);
     const b = ctx.createBuffer(1, x.length, sr); b.copyToChannel(x, 0);
@@ -79,20 +71,28 @@ const Reel = (() => {
     return (await ctx.startRendering()).getChannelData(0);
   }
   async function transcribe(x, sr, progress) {
-    const s16 = await to16k(x, sr);
+    // a long recording (x.read) goes to the speech model five minutes at a time, so memory stays small
+    const long = !!x.read, B = sr * 300, n = long ? Math.max(1, Math.ceil(x.length / B)) : 1;
     if (!worker) worker = new Worker(URL.createObjectURL(new Blob([WORKER], { type: 'text/javascript' })));
     return new Promise((res, rej) => {
+      let i = 0; const segs = [];
+      const send = async () => {
+        try {
+          const s16 = long ? await to16k(await x.read(i * B, Math.min(x.length, (i + 1) * B)), sr) : await to16k(x, sr), copy = Float32Array.from(s16);
+          worker.postMessage({ base: base(), samples: copy, final: i === n - 1 }, [copy.buffer]);
+        } catch (err) { rej(err); }
+      };
       worker.onmessage = e => {
         const m = e.data;
         if (m.type === 'load') progress('Loading the speech model (one time, about 74 MB)', m.p * 0.3);
-        else if (m.type === 'ready') progress('Writing down every word', 0.3);
-        else if (m.type === 'asr') progress('Writing down every word', 0.3 + m.p * 0.7);
-        else if (m.type === 'done') res(toWords(m.segs));
+        else if (m.type === 'ready') progress('Writing down every word', 0.3 + i / n * 0.7);
+        else if (m.type === 'asr') progress('Writing down every word', 0.3 + (i + m.p) / n * 0.7);
+        else if (m.type === 'part') { segs.push(...m.segs); i++; send(); }
+        else if (m.type === 'done') { segs.push(...m.segs); worker.terminate(); worker = null; res(toWords(segs)); }   // frees the model's memory (hundreds of MB) for the rest of the work
         else if (m.type === 'error') { worker.terminate(); worker = null; rej(new Error(m.message)); }
       };
       worker.onerror = e => { rej(new Error(e.message || 'worker failed')); };
-      const copy = Float32Array.from(s16);
-      worker.postMessage({ base: base(), samples: copy }, [copy.buffer]);
+      send();
     });
   }
   /* ---------------- telling voices apart (CAM++ speaker embeddings in onnxruntime-web) ---------------- */
