@@ -1,0 +1,42 @@
+{
+ "name": "CharisFolks Podcast Polish",
+ "short_name": "Podcast Polish",
+ "description": "Clean up podcast audio and make highlight reels on your phone, tablet or computer.",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "orientation": "any",
+ "background_color": "#06222e",
+ "theme_color": "#06222e",
+ "icons": [
+  {
+   "src": "icons/icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "icons/icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "icons/maskable-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ],
+ "file_handlers": [
+  {
+   "action": "./",
+   "accept": {
+    "audio/*": [
+     ".mp3",
+     ".wav",
+     ".m4a",
+     ".aac"
+    ]
+   }
+  }
+ ]
+}

@@ -1,0 +1,1130 @@
+/* CharisFolks Podcast Polish - highlight reel maker: in-browser speech-to-text, highlight picking, 9:16 video renderer */
+const Reel = (() => {
+  const ICONS = /*ICONS*/{};
+  const IMG = /*IMAGES*/{};
+  const W = 1080, H = 1920;
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  const ease = t => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
+  const back = t => { t = clamp(t, 0, 1); const c = 1.70158; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
+
+  /* ---------------- speech to text (sherpa-onnx WebAssembly, zipformer GigaSpeech + silero VAD) ---------------- */
+  const PARTS = 6, MODEL_BYTES = 73786098;
+  const WORKER = `
+  let ready = null;
+  async function boot(base) {
+    const parts = [];
+    let got = 0;
+    for (let i = 0; i < ${PARTS}; i++) {
+      const r = await fetch(base + 'asr/model.part' + i + '.wasm');
+      if (!r.ok) throw new Error('model part ' + i + ' ' + r.status);
+      const b = new Uint8Array(await r.arrayBuffer()); parts.push(b); got += b.length;
+      postMessage({ type: 'load', p: got / ${MODEL_BYTES} });
+    }
+    const data = new Uint8Array(got); let o = 0; for (const b of parts) { data.set(b, o); o += b.length; }
+    importScripts(base + 'asr/sherpa-onnx-asr.js', base + 'asr/sherpa-onnx-vad.js');
+    await new Promise((res, rej) => {
+      self.Module = {
+        locateFile: p => base + 'asr/' + p,
+        getPreloadedPackage: () => data.buffer,
+        onRuntimeInitialized: res, onAbort: rej, print: () => {}, printErr: () => {}
+      };
+      importScripts(base + 'asr/sherpa-onnx-wasm-main-vad-asr.js');
+    });
+    const M = self.Module;
+    const vad = createVad(M, { sileroVad: { model: './silero_vad.onnx', threshold: 0.5, minSilenceDuration: 0.45, minSpeechDuration: 0.25, maxSpeechDuration: 15, windowSize: 512 },
+      tenVad: { model: '', threshold: 0.5, minSilenceDuration: 0.5, minSpeechDuration: 0.25, maxSpeechDuration: 20, windowSize: 256 },
+      sampleRate: 16000, numThreads: 1, provider: 'cpu', debug: 0, bufferSizeInSeconds: 60 });
+    const rec = new OfflineRecognizer({ modelConfig: { debug: 0, tokens: './tokens.txt', modelType: 'transducer',
+      transducer: { encoder: './transducer-encoder.onnx', decoder: './transducer-decoder.onnx', joiner: './transducer-joiner.onnx' } } }, M);
+    return { vad, rec };
+  }
+  onmessage = async e => {
+    try {
+      if (!ready) ready = boot(e.data.base);
+      const { vad, rec } = await ready;
+      postMessage({ type: 'ready' });
+      const x = e.data.samples, segs = [];
+      const take = () => {
+        while (!vad.isEmpty()) {
+          const s = vad.front(); vad.pop();
+          const st = rec.createStream(); st.acceptWaveform(16000, s.samples); rec.decode(st);
+          const r = rec.getResult(st); st.free();
+          segs.push({ start: s.start / 16000, end: (s.start + s.samples.length) / 16000, tokens: r.tokens || [], ts: r.timestamps || [], text: (r.text || '').trim() });
+        }
+      };
+      for (let i = 0; i < x.length; i += 512) {
+        vad.acceptWaveform(x.subarray(i, i + 512)); take();
+        if (i % (16000 * 20) < 512) postMessage({ type: 'asr', p: i / x.length });
+      }
+      vad.flush(); take(); vad.reset();
+      postMessage({ type: 'done', segs });
+    } catch (err) { postMessage({ type: 'error', message: String(err && err.message || err) }); }
+  };`;
+  let worker = null;
+  function base() { return location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, ''); }
+  async function to16k(x, sr) {
+    if (x.d) {   // long recording kept as 16-bit: resample a minute at a time
+      const B = sr * 60, P = Math.round(sr * 0.05), q = 16000 / sr, out = new Float32Array(Math.ceil(x.length * q) + 16); let w = 0;
+      for (let a = 0; a < x.length; a += B) {
+        const s0 = Math.max(0, a - P), s1 = Math.min(x.length, a + B + P), y = await to16k(x.slice(s0, s1), sr);
+        const o0 = Math.round((a - s0) * q), end = Math.round(Math.min(x.length, a + B) * q), seg = y.subarray(o0, Math.min(y.length, o0 + end - w));
+        out.set(seg, w); w += seg.length;
+      }
+      return out.subarray(0, w);
+    }
+    if (sr === 16000) return x;
+    const n = Math.ceil(x.length * 16000 / sr), ctx = new OfflineAudioContext(1, n, 16000);
+    const b = ctx.createBuffer(1, x.length, sr); b.copyToChannel(x, 0);
+    const s = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination); s.start();
+    return (await ctx.startRendering()).getChannelData(0);
+  }
+  async function transcribe(x, sr, progress) {
+    const s16 = await to16k(x, sr);
+    if (!worker) worker = new Worker(URL.createObjectURL(new Blob([WORKER], { type: 'text/javascript' })));
+    return new Promise((res, rej) => {
+      worker.onmessage = e => {
+        const m = e.data;
+        if (m.type === 'load') progress('Loading the speech model (one time, about 74 MB)', m.p * 0.3);
+        else if (m.type === 'ready') progress('Writing down every word', 0.3);
+        else if (m.type === 'asr') progress('Writing down every word', 0.3 + m.p * 0.7);
+        else if (m.type === 'done') res(toWords(m.segs));
+        else if (m.type === 'error') { worker.terminate(); worker = null; rej(new Error(m.message)); }
+      };
+      worker.onerror = e => { rej(new Error(e.message || 'worker failed')); };
+      const copy = Float32Array.from(s16);
+      worker.postMessage({ base: base(), samples: copy }, [copy.buffer]);
+    });
+  }
+  /* ---------------- telling voices apart (CAM++ speaker embeddings in onnxruntime-web) ---------------- */
+  const FBANK_SRC = /*FBANK*/'';
+  const SPK_PARTS = 3, SPK_BYTES = 29596979;
+  const spkWorkerSrc = b => `import * as ort from '${b}spk/ort.bundle.min.js';
+${FBANK_SRC}
+  let sess = null;
+  async function boot() {
+    ort.env.wasm.numThreads = 1; ort.env.wasm.wasmPaths = '${b}spk/';
+    const parts = []; let got = 0;
+    for (let i = 0; i < ${SPK_PARTS}; i++) {
+      const r = await fetch('${b}spk/voice.part' + i + '.wasm'); if (!r.ok) throw new Error('voice model part ' + i + ' ' + r.status);
+      const u = new Uint8Array(await r.arrayBuffer()); parts.push(u); got += u.length; postMessage({ type: 'load', p: got / ${SPK_BYTES} });
+    }
+    const m = new Uint8Array(got); let o = 0; for (const u of parts) { m.set(u, o); o += u.length; }
+    sess = await ort.InferenceSession.create(m, { executionProviders: ['wasm'] });
+  }
+  onmessage = async e => {
+    try {
+      if (!sess) await boot();
+      const { x, pieces } = e.data, out = new Float32Array(pieces.length * 512);
+      for (let i = 0; i < pieces.length; i++) {
+        const f = FB(x.subarray(Math.floor(pieces[i][0] * 16000), Math.floor(pieces[i][1] * 16000)));
+        if (f.n >= 20) { const r = await sess.run({ x: new ort.Tensor('float32', f.data, [1, f.n, 80]) }); out.set(r.embedding.data, i * 512); }
+        if (i % 10 === 0) postMessage({ type: 'emb', p: i / pieces.length });
+      }
+      postMessage({ type: 'done', emb: out }, [out.buffer]);
+    } catch (err) { postMessage({ type: 'error', message: String(err && err.message || err) }); }
+  };`;
+  let spkWorker = null;
+  function embed(s16, pieces, progress) {
+    if (!spkWorker) spkWorker = new Worker(URL.createObjectURL(new Blob([spkWorkerSrc(base())], { type: 'text/javascript' })), { type: 'module' });
+    return new Promise((res, rej) => {
+      spkWorker.onmessage = e => {
+        const m = e.data;
+        if (m.type === 'load') progress('Loading the voice model (one time, about 30 MB)', m.p * 0.3);
+        else if (m.type === 'emb') progress('Listening to each voice', 0.3 + m.p * 0.7);
+        else if (m.type === 'done') res(m.emb);
+        else if (m.type === 'error') { spkWorker.terminate(); spkWorker = null; rej(new Error(m.message)); }
+      };
+      spkWorker.onerror = e => { spkWorker = null; rej(new Error(e.message || 'voice worker failed')); };
+      spkWorker.postMessage({ x: s16, pieces });
+    });
+  }
+  // average-linkage clustering on cosine similarity, down to K groups
+  function agglo(E, idx, K) {
+    const n = idx.length, S = new Float32Array(n * n), size = new Float64Array(n).fill(1), on = new Uint8Array(n).fill(1), grp = idx.map((_, i) => i);
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { let s = 0; const a = idx[i] * 512, b = idx[j] * 512; for (let k = 0; k < 512; k++) s += E[a + k] * E[b + k]; S[i * n + j] = S[j * n + i] = s; }
+    for (let left = n; left > K; left--) {
+      let bs = -9, bi = 0, bj = 0;
+      for (let i = 0; i < n; i++) if (on[i]) for (let j = i + 1; j < n; j++) if (on[j] && S[i * n + j] > bs) { bs = S[i * n + j]; bi = i; bj = j; }
+      for (let k = 0; k < n; k++) if (on[k] && k !== bi && k !== bj) { const v = (size[bi] * S[bi * n + k] + size[bj] * S[bj * n + k]) / (size[bi] + size[bj]); S[bi * n + k] = S[k * n + bi] = v; }
+      size[bi] += size[bj]; on[bj] = 0; for (let k = 0; k < n; k++) if (grp[k] === bj) grp[k] = bi;
+    }
+    return grp;
+  }
+  async function voices(T, x, sr, K, progress) {
+    const s16 = await to16k(x, sr), len = s16.length / 16000, pieces = [];
+    for (const g of T.segs) {
+      const d = g.end - g.start, m = Math.max(1, Math.round(d / 1.5));
+      for (let k = 0; k < m; k++) {
+        let a = g.start + k * d / m, b = g.start + (k + 1) * d / m;
+        if (b - a < 1) { const c = (a + b) / 2; a = Math.max(0, c - 0.5); b = Math.min(len, c + 0.5); }
+        pieces.push({ s: a, e: b, gs: g.start, ge: g.end });
+      }
+    }
+    const E = await embed(Float32Array.from(s16), pieces.map(p => [p.s, p.e]), progress), ok = [];
+    pieces.forEach((p, i) => { let n = 0; for (let k = 0; k < 512; k++) n += E[i * 512 + k] ** 2; n = Math.sqrt(n); if (n > 0) { for (let k = 0; k < 512; k++) E[i * 512 + k] /= n; ok.push(i); } });
+    const step = Math.max(1, ok.length / 500), sub = []; for (let i = 0; i < ok.length; i += step) sub.push(ok[Math.floor(i)]);
+    const grp = agglo(E, sub, Math.min(K, sub.length));
+    const cent = {}; sub.forEach((p, i) => { const c = cent[grp[i]] ||= new Float64Array(512); for (let k = 0; k < 512; k++) c[k] += E[p * 512 + k]; });
+    let C = Object.values(cent);
+    const assign = () => { const lab = new Int32Array(pieces.length).fill(-1); for (const p of ok) { let bs = -9; C.forEach((c, j) => { let s = 0; for (let k = 0; k < 512; k++) s += c[k] * E[p * 512 + k]; s /= Math.hypot(...c) || 1; if (s > bs) { bs = s; lab[p] = j; } }); } return lab; };
+    let lab = assign();
+    // a voice with under 4% of the talk is a stray sound, not a person
+    const tot = ok.reduce((a, p) => a + pieces[p].e - pieces[p].s, 0), share = C.map((_, j) => ok.filter(p => lab[p] === j).reduce((a, p) => a + pieces[p].e - pieces[p].s, 0) / tot);
+    C = C.filter((_, j) => share[j] >= 0.04); lab = assign();
+    const sh = C.map((_, j) => ok.filter(p => lab[p] === j).reduce((a, p) => a + pieces[p].e - pieces[p].s, 0) / tot), order = sh.map((v, j) => j).sort((a, b) => sh[b] - sh[a]);
+    const rank = []; order.forEach((j, r) => rank[j] = r);
+    const out = pieces.map((p, i) => ({ s: p.s, e: p.e, v: lab[i] < 0 ? -1 : rank[lab[i]] }));
+    const vs = order.map((j, r) => {
+      const mine = out.filter(p => p.v === r); let best = mine[0];
+      for (const p of mine) if (out.filter(q => q.s >= p.s - 3 && q.e <= p.e + 3 && q.v === r).length > out.filter(q => q.s >= best.s - 3 && q.e <= best.e + 3 && q.v === r).length) best = p;
+      return { share: sh[j], hear: best ? [Math.max(0, best.s - 2), Math.min(len, best.e + 2)] : [0, 3] };
+    });
+    return { pieces: out, voices: vs };
+  }
+  function voiceAt(V, t) {
+    let best = null, bd = 9;
+    for (const p of V.pieces) { if (p.v < 0) continue; const d = t < p.s ? p.s - t : t > p.e ? t - p.e : 0; if (d < bd) { bd = d; best = p; } if (d === 0) break; }
+    return best ? best.v : 0;
+  }
+
+  function toWords(segs) {
+    const words = [];
+    for (const s of segs) {
+      const toks = s.tokens, ts = s.ts; let cur = null;
+      for (let i = 0; i < toks.length; i++) {
+        const tk = toks[i], t = s.start + (ts[i] ?? 0);
+        if (!cur || tk.startsWith(' ') || tk.startsWith('▁')) { cur = { w: tk.replace(/^[ ▁]/, ''), s: t, e: t + 0.3, seg: words.length && words[words.length - 1].segEnd === s.end ? words[words.length - 1].seg : s.start }; cur.segEnd = s.end; words.push(cur); }
+        else cur.w += tk;
+      }
+    }
+    for (let i = 0; i < words.length; i++) {
+      const nx = words[i + 1];
+      words[i].e = nx && nx.s - words[i].s < 1.2 ? nx.s : Math.min(words[i].segEnd, words[i].s + 0.6);
+      words[i].w = words[i].w.toUpperCase();
+    }
+    return { segs: segs.map(s => ({ start: s.start, end: s.end, text: s.text })), words };
+  }
+
+  /* ---------------- illustrations: concept words -> icon ---------------- */
+  const KEYS = {
+    cross: 'cross crucified calvary salvation saved save sin sins forgive forgiven forgiveness redeem redemption blood',
+    church: 'church congregation fellowship ministry',
+    'book-open': 'bible scripture scriptures book read reading study verse gospel word',
+    heart: 'love loves loved loving heart compassion',
+    'hand-heart': 'grace mercy kindness serve service generous',
+    flame: 'spirit holy fire passion revival pentecost',
+    droplets: 'baptism baptized water wash cleanse',
+    sun: 'light glory shine bright',
+    sunrise: 'new beginning morning hope begin start',
+    crown: 'king kingdom reign lord majesty authority throne',
+    sprout: 'grow growing growth seed plant mature fruit',
+    mountain: 'mountain mountains challenge obstacle impossible',
+    key: 'key secret unlock access',
+    anchor: 'anchor steadfast stable firm foundation solid',
+    shield: 'protect protection armor safe defend',
+    gift: 'gift gifts blessing blessed bless',
+    clock: 'time daily habit habits day days minutes hours',
+    users: 'people together family friends mentor mentors others folks youths teens community',
+    globe: 'world nations everyone evangelism mission missions',
+    lightbulb: 'idea understand understanding wisdom learn learning know knowledge truth clarify',
+    mic: 'podcast episode episodes',
+    bird: 'dove peace',
+    footprints: 'walk walking follow following steps journey disciple discipleship',
+    compass: 'direction guide guidance track lost',
+    'door-open': 'door welcome enter opportunity invite',
+    'lock-open': 'free freedom deliver deliverance chains bondage',
+    sparkles: 'miracle miracles supernatural amazing wonder power',
+    wheat: 'harvest bread provision provide',
+    grape: 'vine abide abiding branches branch',
+    scroll: 'law covenant prophet prophecy testament',
+    calendar: 'week weeks series schedule',
+    trophy: 'victory win overcome champion success',
+    target: 'goal focus aim purpose',
+    house: 'home house household',
+    handshake: 'relationship relationships friendship partner commit commitment',
+    ear: 'listen hear hearing',
+    eye: 'see vision behold',
+    brain: 'mind think thoughts renew mindset',
+    smile: 'joy happy rejoice glad',
+    hourglass: 'wait patience patient season',
+    scale: 'justice righteous righteousness judge',
+    sword: 'fight battle warfare enemy devil',
+    'graduation-cap': 'academy course courses training leadership class lesson lessons',
+    'notebook-pen': 'notes write journal pdf workbook manual',
+    tent: 'presence tabernacle dwell',
+    leaf: 'life alive fresh',
+    'message-circle': 'pray prayer prayers ask question questions'
+  };
+  const WORD2ICON = {};
+  for (const [k, v] of Object.entries(KEYS)) for (const w of v.split(' ')) WORD2ICON[w.toUpperCase()] = k;
+  function iconsFor(words, start, end, fallback) {
+    const out = [{ t: start, icon: fallback }]; let last = start - 10;
+    for (const w of words) {
+      if (w.s < start || w.s > end) continue;
+      const ic = WORD2ICON[w.w.replace(/[^A-Z']/g, '')];
+      if (ic && w.s - last > 2.5 && ic !== out[out.length - 1].icon) { out.push({ t: w.s, icon: ic }); last = w.s; }
+    }
+    return out;
+  }
+
+  /* ---------------- highlight picking ---------------- */
+  const FILLER = new Set(['UM', 'UH', 'ERM', 'HMM', 'MM', 'AH']);
+  function lenRange(len) { return len ? [Math.round(len * 0.75), Math.round(len * 1.12)] : [25, 55]; }
+  /* ---- picking reel moments on the device: scores every possible clip the way an editor would ----
+     strong first line, one complete thought, speaks to the listener, quotable, spiritually rich,
+     not housekeeping, not the intro or outro, spread through the episode; then writes a short title. */
+  const SW = s => new Set(s.split(' '));
+  const SPIRIT = SW('GOD GOD\'S LORD JESUS CHRIST CHRIST\'S SPIRIT HOLY GHOST FATHER SON LOVE LOVES GRACE FAITH PRAY PRAYER PRAYING WORD KINGDOM RIGHTEOUSNESS RIGHTEOUS SALVATION SAVED REDEMPTION REDEEMED CROSS LIFE POWER GLORY TRUTH HEART HEARTS BELIEVE BELIEVER BELIEVERS FORGIVE FORGIVEN FORGIVENESS PEACE JOY HOPE LIGHT WISDOM REVELATION CREATION CREATURE BLESS BLESSED BLESSING HEAL HEALING WORSHIP PRAISE HEAVEN ETERNAL SIN SINS MERCY FAITHFUL CALLING PURPOSE GOSPEL CHURCH SCRIPTURE BIBLE ANOINTING FELLOWSHIP INTIMATELY INTIMACY RECONCILED RECONCILIATION RESURRECTION SAVIOUR SAVIOR AMEN HALLELUJAH');
+  const PUNCH = SW('NEVER ALWAYS EVERY EVERYTHING ONLY MUST NEED SECRET KEY TRUTH REALLY EXACTLY PERFECTLY REMEMBER IMPORTANT FOUNDATION CHANGE TRANSFORM FREEDOM FREE IDENTITY WHO REAL NOTHING ALL FIRST');
+  const HOUSE = SW('EPISODE EPISODES SERIES COURSE MANUAL WEEK WEEKS SUBSCRIBE LINK DESCRIPTION MENTORS MENTOR MATERIAL MATERIALS AVAILABLE DOT ORG COM NOTEBOOK TRANSLATION VERSION RECOMMEND RECOMMENDED WELCOME HELLO SHARE FOLLOW COMMENT SPONSOR DOWNLOAD APP WEBSITE SIGN REGISTER OUTLINE ROADMAP CLASS ASSIGNMENT ASSIGNMENTS PODCAST SPOTIFY YOUTUBE INSTAGRAM');
+  const WEAKSTART = SW('AND SO BUT UM UH AH ERM OR BECAUSE WHICH THAT THEN ALSO YEAH RIGHT OKAY OK IT HE SHE THEY THIS THESE THOSE WHERE WHEN AS TO OF IN ON FOR WITH THE A AN IS WAS ARE');
+  const WEAKEND = SW('AND THE A AN OF TO IS WAS ARE THAT WITH FOR IN ON BUT SO OR BECAUSE UM UH AH AS YOUR MY OUR THIS WHICH WHO IF THAN');
+  const HSTOP = SW('THE A AN AND OR BUT SO OF TO IN ON FOR WITH AT BY FROM IS ARE WAS WERE BE BEEN IT THIS THAT THESE THOSE I YOU HE SHE WE THEY ME HIM HER US THEM MY YOUR HIS OUR THEIR UM UH AH ALSO JUST REALLY GOING GONNA TO WILL WOULD CAN COULD DO DOES HAVE HAS HAD NOT NO YES ALL WHAT WHICH WHO AS IF THEN THERE HERE ABOUT INTO OUT UP KNOW LIKE GET GOT ONE');
+  const HOOKS = [/^HERE('S| IS)\b/, /^I WANT YOU\b/, /^(WHAT|WHY|HOW) (IS|ARE|DO|DOES|CAN|WOULD|IF|HAPPENS)\b/, /^(WHY|DO YOU|HAVE YOU|DID YOU|ARE YOU|IS IT)\b/, /^(THE TRUTH|THE SECRET|THE KEY|THE PROBLEM|THE REASON)\b/, /^(LET ME|LISTEN|IMAGINE|THINK ABOUT|REMEMBER)\b/, /^(FIRST|SECOND|SECONDLY|THIRD|FOURTH|FINALLY|NUMBER)\b/, /^(YOU (CAN|NEED|MUST|WILL|SHOULD|HAVE TO|ARE NOT|DON'T HAVE)|GOD (IS|HAS|WANTS|LOVES)|JESUS (IS|SAID|CAME|DIED)|THE HOLY SPIRIT)\b/, /\bI WANT YOU TO\b/, /^AS (WE )?BEGIN\b/];
+  const IMPER = /^(DO|KEEP|SHOW|ASK|PRAY|READ|START|TRY|STAY|LET|DON'T|HSTOP|TAKE|GIVE|BELIEVE|REMEMBER|GO|COME|SPEND|WRITE|MEMORIZE|OPEN|SEEK|TRUST)\b/;
+  function heuristicHighlights(T, n = 3, len = 0) {
+    const [lo, hi] = lenRange(len), segs = T.segs.filter(s => s.text && s.end > s.start), W = T.words;
+    if (!segs.length) return [];
+    const total = segs[segs.length - 1].end;
+    // how central each word is to the whole episode (frequent content words = the episode's message)
+    const df = {}; for (const w of W) if (!HSTOP.has(w.w) && w.w.length > 2) df[w.w] = (df[w.w] || 0) + 1;
+    const top = Object.entries(df).sort((a, b) => b[1] - a[1]).slice(0, 25), topSet = new Map(top.map(([k, v], i) => [k, 1 - i / 30]));
+    const segWords = segs.map(s => W.filter(w => w.s >= s.start - 0.01 && w.s < s.end));
+    const words = (i, j) => { const o = []; for (let k = i; k <= j; k++) o.push(...segWords[k]); return o; };
+    const cands = [];
+    for (let i = 0; i < segs.length; i++) {
+      const gapBefore = i ? segs[i].start - segs[i - 1].end : 2;
+      for (let j = i; j < segs.length; j++) {
+        const s = segs[i].start, e = segs[j].end, d = e - s;
+        if (d > hi * 1.08) break; if (d < lo * 0.8) continue;
+        const ws = words(i, j).map(w => w.w); if (ws.length < d * 1.2) continue;
+        const gapAfter = j < segs.length - 1 ? segs[j + 1].start - e : 2;
+        const firstText = ws.filter(w => !FILLER.has(w)).slice(0, 12).join(' ');
+        const last = ws[ws.length - 1];
+        let sc = 0; const why = [];
+        // a clean start and a clean end
+        sc += Math.min(gapBefore, 2.5) * 2.4 + Math.min(gapAfter, 2) * 2;
+        sc -= ws.slice(0, 15).filter(w => HOUSE.has(w)).length * 2;
+        if (WEAKSTART.has(ws[0]) || WEAKSTART.has(firstText.split(' ')[0]) || /^YOU KNOW\b/.test(firstText)) sc -= 3;
+        if (HOOKS.some(r => r.test(firstText))) { sc += 4; why.push('opens with a strong first line'); }
+        if (WEAKEND.has(last)) sc -= 3;
+        // what is said
+        const N = ws.length, cnt = set => ws.filter(w => set.has(w)).length;
+        const spirit = cnt(SPIRIT) / N, punch = cnt(PUNCH) / N, house = cnt(HOUSE) / N, fill = ws.filter(w => FILLER.has(w)).length / N;
+        const you = ws.filter(w => w === 'YOU' || w === 'YOUR' || w === "YOU'RE" || w === 'YOURSELF').length / N;
+        sc += spirit * 40 + punch * 25 + Math.min(you, 0.08) * 40 - house * 70 - fill * 40;
+        if (spirit > 0.08) why.push('rich in what God has done');
+        if (you > 0.04) why.push('speaks straight to the listener');
+        const verse = ws.filter(w => w === 'VERSE' || w === 'VERSES').length; if (verse) { sc += Math.min(verse, 2) * 1.5; why.push('quotes Scripture'); }
+        const imp = segs.slice(i, j + 1).filter(g => IMPER.test(g.text.replace(/^(UM|UH|AH|AND|SO) /, ''))).length; if (imp) { sc += Math.min(imp, 3) * 1.5; why.push('gives a clear step to take'); }
+        // repeated phrases (parallelism makes a moment quotable)
+        const bi = {}; let rep = 0; for (let k = 0; k + 1 < N; k++) { if (HSTOP.has(ws[k]) && HSTOP.has(ws[k + 1])) continue; const b = ws[k] + ' ' + ws[k + 1]; bi[b] = (bi[b] || 0) + 1; if (bi[b] === 2) rep++; }
+        sc += Math.min(rep, 4) * 1.2;
+        let cen = 0; for (const w of ws) cen += topSet.get(w) || 0; sc += cen / N * 12;
+        const wpm = N / d * 60; if (wpm < 95 || wpm > 200) sc -= 3;
+        if (s < 45 || e > total - 25) sc -= 8;                       // intro and outro
+        const fit = len ? -Math.abs(d - len) / len * 6 : 0; sc += fit;
+        cands.push({ start: s, end: e, score: sc, why, i, j });
+      }
+    }
+    cands.sort((a, b) => b.score - a.score);
+    const pick = [];
+    for (const c of cands) {
+      if (pick.every(p => c.end + 20 < p.start || c.start > p.end + 20)) pick.push(c);
+      if (pick.length >= n) break;
+    }
+    return pick.sort((a, b) => a.start - b.start).map(c => ({ start: c.start, end: c.end, hook: titleFor(words(c.i, c.j)), why: whyText(c.why) }));
+  }
+  function whyText(r) { const u = [...new Set(r)].slice(0, 3); return u.length ? u[0][0].toUpperCase() + u.join(', ').slice(1) + '.' : 'A complete thought with clean pauses around it.'; }
+  // the on-screen title: the most quotable 3 to 7 word phrase in the first part of the clip
+  const BOUND = SW('AND BUT THAT WHICH BECAUSE SO AS WHEN IF THEN IS WAS ARE SAID SAYS');
+  function titleFor(ws) {
+    const kept = ws.filter((w, k) => !FILLER.has(w.w) && !(w.w === 'YOU' && ws[k + 1] && ws[k + 1].w === 'KNOW') && !(w.w === 'KNOW' && k && ws[k - 1].w === 'YOU')), t = kept.map(w => w.w), half = Math.max(12, Math.floor(t.length * 0.6));
+    const segStart = kept.map((w, k) => !k || w.seg !== kept[k - 1].seg), segEnd = kept.map((w, k) => k === kept.length - 1 || w.seg !== kept[k + 1].seg);
+    let best = null, bv = -1e9;
+    for (let a = 0; a < Math.min(half, t.length); a++) for (let L = 3; L <= 7 && a + L <= t.length; L++) {
+      const p = t.slice(a, a + L);
+      if (WEAKSTART.has(p[0]) && p[0] !== 'YOU' || WEAKEND.has(p[L - 1]) || HSTOP.has(p[L - 1]) && p[L - 1] !== 'YOU') continue;
+      let v = 0; for (const w of p) v += SPIRIT.has(w) ? 3 : PUNCH.has(w) ? 2 : HOUSE.has(w) ? -4 : HSTOP.has(w) ? 0 : 1;
+      v += (L >= 4 && L <= 6 ? 1.5 : 0) - a * 0.04 + (/^(YOU|GOD|JESUS|HE|THE)$/.test(p[0]) ? 0.5 : 0);
+      if (new Set(p.filter(w => !HSTOP.has(w))).size < p.filter(w => !HSTOP.has(w)).length) v -= 4;
+      v += (segStart[a] || BOUND.has(t[a - 1]) ? 2.5 : -1.5) + (segEnd[a + L - 1] || BOUND.has(t[a + L]) ? 2 : -1) + (IMPER.test(p[0]) ? 2 : 0);
+      if (v > bv) { bv = v; best = p; }
+    }
+    if (!best) return '';
+    const s = best.join(' ').toLowerCase().replace(/\b(god|jesus|christ|lord|holy spirit|holy ghost|father|bible)\b/g, m => m.replace(/\b\w/g, c => c.toUpperCase())).replace(/\bi\b/g, 'I');
+    return s[0].toUpperCase() + s.slice(1);
+  }
+  const fmt = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+  async function claudeHighlights(sample, T, kind, len = 0, people = [], o = {}) {
+    const fixed = o.fixed && o.fixed.length ? o.fixed : null, gl = (o.glossary || []).map(g => g.right).filter(Boolean);
+    const [lo, hi] = lenRange(len), who = people.length > 1 ? ` The speakers are ${people[0]} (host) and ${people.slice(1).join(', ')} (guest${people.length > 2 ? 's' : ''}).` : '';
+    const lines = T.segs.map(s => `[${s.start.toFixed(1)}-${s.end.toFixed(1)}] ${s.text}`).join('\n');
+    const prompt = `You are a social media editor for CharisFolks, a Christian ministry. Its host is Victor Ojo.${who} This is ${kind === 'academy' ? 'a Bible course lesson from the CharisFolks Academy' : 'an episode of The Charis Folks Podcast'}.
+Below is an automatic transcript with start and end times in seconds. It is uppercase, has no punctuation, and some words are misheard.
+
+${fixed ? `The editor has chosen these exact moments (in seconds): ${fixed.map(f => f[0].toFixed(1) + '-' + f[1].toFixed(1)).join(', ')}. Return one highlight for each, in this order, with exactly these start and end times, and write its hook, beats, big words and fixes.` : `Pick the 3 best moments for ${lo} to ${hi} second Instagram Reels that give people a foretaste and make them want the full ${kind === 'academy' ? 'course' : 'episode'}. Good moments open with a strong first sentence, hold one complete thought, and are quotable, surprising or spiritually moving. Avoid greetings, housekeeping and sponsor talk.`}${gl.length ? ` Always spell these names and terms exactly like this: ${gl.join(', ')}.` : ''}
+${fixed ? '' : 'Each start must be the start time of a transcript line and each end the end time of a transcript line.'}
+
+Answer with JSON only, in this shape:
+{"highlights":[{"start":0,"end":0,"hook":"on-screen title, at most 7 words","why":"one short sentence",
+  "beats":[{"t":0,"kind":"card","a":"","b":""}],"big":[{"t":0,"word":""}]}],
+ "fixes":[{"wrong":"EXACT MISHEARD WORDS FROM THE TRANSCRIPT","right":"Corrected Words"}],
+ "icons":[{"t":0,"icon":"name"}]}
+"fixes": misheard names, ministry words and Bible terms inside the 3 moments (for example the name CharisFolks or Victor Ojo). Keep each one short.
+"beats": for each moment, a motion-graphics storyboard: one beat every 3 to 6 seconds, timed to when the idea is said (t in seconds, inside the moment), each showing what is being said at that moment. Mix the kinds, and prefer number, tiles and compare whenever numbers or lists are spoken:
+  card: a = tiny label (2-3 words, like KEY IDEA or THE PROBLEM), b = the idea in 2 to 5 words
+  tags: a = one icon name from the list below, b = one or two short labels, comma separated (2-3 words each)
+  number: a = a number or short value (3, 40 DAYS, #1), b = what it counts (1-3 words)
+  tiles: a = 2 or 3 items "value label; value label; value label"
+  compare: a = 2 or 3 items "number label; number label", b = a short verdict
+  verse: a = a Bible reference like JOHN 15:5, b = the words of the verse that are said (at most 12 words)
+"big": for each moment, 4 to 8 single words to blow up on screen at the time they are said: the punchline word of a sentence, a number, or a name. Use the exact transcript word and its time.
+"icons": for each moment, 4 to 8 times where a picture would match what is being said, using only these names: ${Object.keys(ICONS).join(', ')}.
+
+Transcript:
+${lines}`;
+    const r = await sample.json(prompt, { modelTier: 'default' });
+    if (fixed) r.highlights = fixed.map((f, i) => ({ ...((r.highlights || [])[i] || {}), start: f[0], end: f[1] }));
+    const KINDS = ['card', 'tags', 'number', 'tiles', 'compare', 'verse'];
+    const ok = h => h && isFinite(h.start) && isFinite(h.end) && (fixed ? h.end > h.start : h.end - h.start >= Math.min(10, lo * 0.6) && h.end - h.start <= hi * 1.3);
+    return {
+      highlights: (r.highlights || []).filter(ok).slice(0, 3).map(h => ({ start: +h.start, end: +h.end, hook: String(h.hook || '').slice(0, 60), why: String(h.why || '').slice(0, 160),
+        plan: Array.isArray(h.beats) && h.beats.length ? { beats: h.beats.filter(b => b && isFinite(b.t) && KINDS.includes(b.kind)).map(b => ({ t: +b.t, kind: b.kind, a: String(b.a ?? '').slice(0, 80), b: String(b.b ?? '').slice(0, 120) })).sort((x, y) => x.t - y.t), big: (h.big || []).filter(k => k && isFinite(k.t) && k.word).map(k => ({ t: +k.t, w: String(k.word).toUpperCase() })) } : null })),
+      fixes: (r.fixes || []).filter(f => f && f.wrong && f.right).slice(0, 40),
+      icons: (r.icons || []).filter(i => i && isFinite(i.t) && ICONS[i.icon])
+    };
+  }
+  // "Always spell these": one per line, either a term (CharisFolks) or "heard wrong => right"
+  function parseGlossary(text) {
+    return String(text || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => { const m = l.split(/\s*=>\s*/); return m.length > 1 ? { wrong: m[0], right: m[1] } : { wrong: null, right: l }; });
+  }
+  function lev(a, b) { const d = Array.from({ length: b.length + 1 }, (_, j) => j); for (let i = 1; i <= a.length; i++) { let p = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, p + (a[i - 1] === b[j - 1] ? 0 : 1)); p = t; } } return d[b.length]; }
+  function applyGlossary(words, list) {
+    let out = applyFixes(words, list.filter(g => g.wrong));
+    for (const g of list.filter(g => !g.wrong)) {
+      const key = g.right.toUpperCase().replace(/[^A-Z0-9]/g, ''), right = g.right.toUpperCase(), tol = Math.floor(key.length / 7);
+      if (key.length < 3) continue;
+      for (let i = 0; i < out.length; i++) for (let n = 3; n >= 1; n--) {
+        if (i + n > out.length) continue; const cat = out.slice(i, i + n).map(w => w.w.replace(/[^A-Z0-9]/g, '')).join('');
+        if (Math.abs(cat.length - key.length) > tol || (n === 1 && cat.length < 5 && cat !== key)) continue;
+        if ((cat === key || lev(cat, key) <= tol) && out.slice(i, i + n).map(w => w.w).join(' ') !== right) { out[i] = { ...out[i], w: right, e: out[i + n - 1].e }; out.splice(i + 1, n - 1); break; }
+      }
+    }
+    return out;
+  }
+  async function claudeSpell(sample, words, kind, glossary) {
+    const text = words.map(w => w.w).join(' '), gl = glossary.map(g => g.right).filter(Boolean);
+    const r = await sample.json(`This is an automatic transcript of part of ${kind === 'academy' ? 'a Bible course lesson from the CharisFolks Academy' : 'The Charis Folks Podcast'}, a Christian ministry hosted by Victor Ojo. It is uppercase with no punctuation, and some words are misheard.
+List every word or phrase that is misheard or misspelled, with the correct words. Think about what a Christian teacher would really say here: Bible names, books and terms, and the ministry's names.${gl.length ? ' Always spell these exactly like this: ' + gl.join(', ') + '.' : ''}
+Do not change words that are right, do not rephrase, and do not add punctuation.
+Answer with JSON only: {"fixes":[{"wrong":"EXACT WORDS FROM THE TRANSCRIPT","right":"Correct Words"}]}
+
+Transcript:
+${text}`, { modelTier: 'default' });
+    return (r.fixes || []).filter(f => f && f.wrong && f.right).slice(0, 60);
+  }
+  // "11:05-11:40", "665-700" or "1:02:03 to 1:02:40", one per line
+  function parseTimes(text) {
+    const sec = s => { const p = s.trim().split(':').map(Number); return p.some(isNaN) ? NaN : p.reduce((a, v) => a * 60 + v, 0); };
+    return String(text || '').split(/[\n;]+/).map(l => l.split(/\s*(?:-|–|—|to)\s*/i).filter(Boolean)).filter(p => p.length === 2).map(p => [sec(p[0]), sec(p[1])]).filter(p => isFinite(p[0]) && isFinite(p[1]) && p[1] > p[0]);
+  }
+  function applyFixes(words, fixes) {
+    const out = words.map(w => ({ ...w }));
+    for (const f of fixes) {
+      const wrong = String(f.wrong).toUpperCase().split(/\s+/).filter(Boolean), right = String(f.right).toUpperCase();
+      if (!wrong.length) continue;
+      for (let i = 0; i + wrong.length <= out.length; i++) {
+        if (wrong.every((w, k) => out[i + k].w.replace(/[^A-Z0-9']/g, '') === w.replace(/[^A-Z0-9']/g, ''))) {
+          out[i].w = right; out[i].e = out[i + wrong.length - 1].e; out.splice(i + 1, wrong.length - 1);
+        }
+      }
+    }
+    return out;
+  }
+  // captions edited as text: keep timing when the word count matches, otherwise spread words over the clip's speech
+  function retime(words, text) {
+    const nw = text.toUpperCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return [];
+    if (nw.length === words.length) return words.map((w, i) => ({ ...w, w: nw[i] }));
+    const tot = words.reduce((a, w) => a + (w.e - w.s), 0), out = []; let k = 0;
+    const chars = nw.reduce((a, w) => a + w.length + 1, 0); let acc = 0;
+    for (const w of nw) {
+      const frac = acc / chars; acc += w.length + 1;
+      let t = frac * tot, i = 0; while (i < words.length - 1 && t > words[i].e - words[i].s) { t -= words[i].e - words[i].s; i++; }
+      out.push({ w, s: words[i].s + t, e: 0 }); k++;
+    }
+    for (let i = 0; i < out.length; i++) out[i].e = out[i + 1] ? out[i + 1].s : words[words.length - 1].e;
+    return out;
+  }
+  function chunks(words) {
+    const out = []; let cur = [];
+    const flush = () => { if (cur.length) out.push({ words: cur, s: cur[0].s, e: cur[cur.length - 1].e }); cur = []; };
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i], prev = words[i - 1];
+      const len = cur.reduce((a, x) => a + x.w.length + 1, 0) + w.w.length;
+      if (cur.length && (cur.length >= 4 || len > 18 || (prev && w.s - prev.e > 0.35))) flush();
+      cur.push(w);
+    }
+    flush();
+    for (let i = 0; i < out.length; i++) out[i].until = out[i + 1] ? out[i + 1].s : out[i].e + 0.6;
+    return out;
+  }
+
+  /* ---------------- background music: built-in beds made in the browser (no licence needed) ---------------- */
+  const BEDS = { warm: 'Warm pads (calm, reflective)', keys: 'Gentle keys (hopeful, teaching)', pulse: 'Uplifting pulse (energetic)' };
+  const CHORDS = [[50, 57, 62, 66, 69], [45, 57, 61, 64, 69], [47, 54, 62, 66, 71], [43, 55, 59, 62, 67]]; // D A Bm G
+  const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+  async function makeBed(kind, dur, sr) {
+    const ctx = new OfflineAudioContext(1, Math.ceil(dur * sr), sr), bpm = { warm: 66, keys: 76, pulse: 96 }[kind], beat = 60 / bpm, bar = beat * 4;
+    const bus = ctx.createGain(), dry = ctx.createGain(), wet = ctx.createGain(), conv = ctx.createConvolver(), ir = ctx.createBuffer(1, Math.floor(sr * 2.8), sr), d = ir.getChannelData(0);
+    let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < d.length; i++) d[i] = (rnd() * 2 - 1) * Math.pow(1 - i / d.length, 3);
+    conv.buffer = ir; wet.gain.value = kind === 'pulse' ? 0.25 : 0.45; dry.gain.value = 0.8;
+    bus.connect(dry); bus.connect(conv); conv.connect(wet); dry.connect(ctx.destination); wet.connect(ctx.destination);
+    const lp = f => { const l = ctx.createBiquadFilter(); l.type = 'lowpass'; l.frequency.value = f; l.Q.value = 0.4; l.connect(bus); return l; };
+    const padBus = lp(kind === 'pulse' ? 1400 : 1000), keyBus = lp(3800), bassBus = lp(300);
+    const env = (g, t, a, hold, rel, peak) => { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.setValueAtTime(peak, t + a + hold); g.gain.linearRampToValueAtTime(0, t + a + hold + rel); };
+    const osc = (type, f, det, out, t, stop) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; o.detune.value = det; o.connect(out); o.start(t); o.stop(stop); };
+    const padAmp = kind === 'keys' ? 0.022 : 0.035;
+    for (let c = 0, t = 0; t < dur; c++, t += bar) {
+      const ch = CHORDS[c % 4];
+      for (const m of ch.slice(1)) { const g = ctx.createGain(); g.connect(padBus); env(g, t, 1.2, bar - 0.6, 1.6, padAmp); osc('sawtooth', hz(m), -7, g, t, t + bar + 2.5); osc('sawtooth', hz(m), 7, g, t, t + bar + 2.5); }
+      if (kind === 'pulse') for (let b = 0; b < 8; b++) { const tt = t + b * beat / 2, g = ctx.createGain(); g.connect(bassBus); env(g, tt, 0.01, 0.12, 0.15, 0.16); osc('triangle', hz(ch[0] - 12), 0, g, tt, tt + 0.4); }
+      else { const g = ctx.createGain(); g.connect(bassBus); env(g, t, 0.6, bar - 0.4, 1.2, 0.12); osc('sine', hz(ch[0] - 12), 0, g, t, t + bar + 2); }
+      const arp = [ch[2] + 12, ch[3] + 12, ch[4] + 12, ch[3] + 12], steps = kind === 'warm' ? 2 : 8;
+      for (let k = 0; k < steps; k++) {
+        const tt = t + k * bar / steps, m = kind === 'warm' ? ch[4] + 12 + (k ? 5 : 0) : arp[k % 4], g = ctx.createGain(), amp = kind === 'warm' ? 0.025 : 0.05;
+        g.connect(keyBus); g.gain.setValueAtTime(0, tt); g.gain.linearRampToValueAtTime(amp, tt + 0.008); g.gain.exponentialRampToValueAtTime(0.0005, tt + (kind === 'warm' ? 3 : 1.4));
+        osc('triangle', hz(m), 0, g, tt, tt + 3.2); const g2 = ctx.createGain(); g2.gain.value = 0.35; g2.connect(g); osc('sine', hz(m) * 2, 0, g2, tt, tt + 3.2);
+      }
+      if (kind === 'pulse') for (let b = 0; b < 4; b++) {
+        const tt = t + b * beat, o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(110, tt); o.frequency.exponentialRampToValueAtTime(42, tt + 0.14);
+        g.gain.setValueAtTime(0.5, tt); g.gain.exponentialRampToValueAtTime(0.001, tt + 0.35); o.connect(g); g.connect(ctx.destination); o.start(tt); o.stop(tt + 0.4);
+        for (let s = 0; s < 4; s++) { const ts = tt + s * beat / 4, nb = ctx.createBuffer(1, Math.floor(sr * 0.05), sr), nd = nb.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = (rnd() * 2 - 1) * (1 - i / nd.length); const ns = ctx.createBufferSource(), hp = ctx.createBiquadFilter(), ng = ctx.createGain(); ns.buffer = nb; hp.type = 'highpass'; hp.frequency.value = 7000; ng.gain.value = s === 2 ? 0.06 : 0.025; ns.connect(hp); hp.connect(ng); ng.connect(ctx.destination); ns.start(ts); }
+      }
+    }
+    const y = (await ctx.startRendering()).getChannelData(0); let pk = 1e-6; for (const v of y) pk = Math.max(pk, Math.abs(v));
+    for (let i = 0; i < y.length; i++) y[i] /= pk; return y;
+  }
+  async function decodeTrack(file, sr) {
+    const ac = new AudioContext(), b = await ac.decodeAudioData(await file.arrayBuffer()); ac.close();
+    const n = Math.ceil(b.duration * sr), ctx = new OfflineAudioContext(1, n, sr), s = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination); s.start();
+    return (await ctx.startRendering()).getChannelData(0);
+  }
+  // music under the voice: dips while someone speaks, comes up in gaps and on the end banner, fades in and out
+  const MUSIC_DB = { low: -24, medium: -19, high: -15 };
+  function mixMusic(clip, sr, raw, m, level) {
+    const total = clip.length + Math.floor(END * sr), out = new Float32Array(total); out.set(clip);
+    const hop = Math.floor(sr / 50), act = [], mx = Math.max(...raw);
+    for (let k = 0; k < raw.length; k++) act.push(raw[k] > mx * 0.1);
+    let vs = 0, vn = 0; for (let k = 0; k < raw.length; k++) if (act[k]) { vs += raw[k] * raw[k]; vn++; }
+    const vr = Math.sqrt(vs / Math.max(1, vn)) || 0.05; let ms = 0; const L = Math.min(m.length, sr * 20); for (let i = 0; i < L; i++) ms += m[i] * m[i];
+    const mr = Math.sqrt(ms / L) || 0.1, base = vr / mr * Math.pow(10, MUSIC_DB[level] / 20), nF = Math.ceil(total / hop), gF = new Float32Array(nF);
+    let hold = 0, g = base * 2, cf = Math.floor(sr * 0.5);
+    for (let k = 0; k < nF; k++) {
+      if (k < raw.length && act[k]) hold = 15; else hold--;
+      const tgt = k >= raw.length ? base * 6 : hold > 0 ? base : base * 2;
+      g += (tgt - g) * (tgt < g ? 0.35 : 0.04); gF[k] = g;
+    }
+    for (let i = 0; i < total; i++) {
+      const k = i / hop, k0 = Math.min(nF - 1, Math.floor(k)), k1 = Math.min(nF - 1, k0 + 1), gg = gF[k0] + (gF[k1] - gF[k0]) * (k - k0);
+      const fade = Math.min(1, i / sr, (total - i) / (1.5 * sr));
+      let j = i % m.length, v = m[j]; if (m.length > cf * 2 && i >= m.length && j < cf) v = v * (j / cf) + m[m.length - cf + j] * (1 - j / cf);
+      out[i] += v * gg * fade;
+    }
+    let pk = 0; for (const v of out) pk = Math.max(pk, Math.abs(v));
+    if (pk > 0.97) for (let i = 0; i < total; i++) out[i] *= 0.97 / pk;
+    return out;
+  }
+
+  /* ---------------- themes ---------------- */
+  const THEMES = {
+    'pod-cream': { group: 'podcast', name: 'Studio cream', bg: '#fdeee9', ink: '#141414', accent: '#ef4138', disc: '#ef4138', icon: '#ffffff', cap: '#141414', hi: '#ffffff', hiBg: '#ef4138', dots: 'rgba(160,110,95,.22)', title: 'Archivo Black', logo: 'pod', bar: '#ef4138' },
+    'pod-sunset': { group: 'podcast', name: 'Sunset series', grad: ['#faaa13', '#ff8a15', '#f22e00', '#8f1239'], ink: '#ffffff', accent: '#ffe08a', disc: 'rgba(255,255,255,.18)', icon: '#ffffff', cap: '#ffffff', hi: '#3b0a14', hiBg: '#ffe08a', title: 'Anton', logo: 'pod', side: 'PODCAST', bar: '#ffe08a' },
+    'pod-night': { group: 'podcast', name: 'Night spotlight', bg: '#0e2132', glow: '#f06023', ink: '#ffffff', accent: '#f06023', disc: '#f06023', icon: '#ffffff', cap: '#ffffff', hi: '#ffffff', hiBg: '#ef4138', title: 'Archivo Black', logo: 'pod', bar: '#f06023' },
+    'acad-orange': { group: 'academy', name: 'Academy orange', bg: '#f06023', ink: '#ffffff', accent: '#0e2132', disc: '#ffffff', icon: '#f06023', cap: '#ffffff', hi: '#ffffff', hiBg: '#0e2132', title: 'Montserrat', logo: 'acad', watermark: true, bar: '#0e2132' },
+    'acad-navy': { group: 'academy', name: 'Academy navy', bg: '#0e2132', ink: '#ffffff', accent: '#f06023', disc: '#f06023', icon: '#ffffff', cap: '#ffffff', hi: '#0e2132', hiBg: '#ffffff', title: 'Montserrat', logo: 'acad', lines: true, bar: '#f06023' },
+    'acad-paper': { group: 'academy', name: 'Academy paper', bg: '#ffffff', ink: '#0e2132', accent: '#f06023', disc: '#f06023', icon: '#ffffff', cap: '#0e2132', hi: '#ffffff', hiBg: '#f06023', title: 'Montserrat', logo: 'acad', brush: true, bar: '#f06023' }
+  };
+  const CTA = {
+    podcast: { line1: 'LISTEN TO THE FULL EPISODE', spotify: true, url: 'charisfolks.org', label: 'THE CHARIS FOLKS PODCAST' },
+    academy: { line1: 'TAKE THE FULL COURSE', spotify: false, url: 'academy.charisfolks.org', label: 'CHARIS FOLKS ACADEMY' }
+  };
+
+  const images = {};
+  function img(name) {
+    if (!images[name]) { const i = new Image(); i.src = IMG[name]; images[name] = i; }
+    return images[name].complete && images[name].naturalWidth ? images[name] : null;
+  }
+  const iconCache = {};
+  function iconImg(name, color) {
+    const k = name + color;
+    if (!iconCache[k]) {
+      const i = new Image();
+      i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ''}</svg>`);
+      iconCache[k] = i;
+    }
+    return iconCache[k].complete && iconCache[k].naturalWidth ? iconCache[k] : null;
+  }
+  async function ready(themeKey) {
+    await Promise.all(['900 80px Montserrat', '800 80px Montserrat', '500 80px Montserrat', '400 20px "Space Mono"', 'italic 400 80px "DM Serif Display"', '700 20px "Space Mono"', '400 80px Anton', '400 80px "Archivo Black"'].map(f => document.fonts.load(f).catch(() => {})));
+    const all = Object.keys(IMG).map(k => { img(k); return images[k]; });
+    const t = THEMES[themeKey]; Object.keys(ICONS).forEach(n => { iconImg(n, t.icon); iconImg(n, t.hi); iconImg(n, '#ffffff'); iconImg(n, '#141414'); iconImg(n, MOTION[themeKey].dark[1]); });
+    await Promise.all([...all, ...Object.values(iconCache)].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
+  }
+
+  // palette from an uploaded banner
+  function palette(image) {
+    const c = document.createElement('canvas'); c.width = c.height = 48; const g = c.getContext('2d');
+    g.drawImage(image, 0, 0, 48, 48); const d = g.getImageData(0, 0, 48, 48).data;
+    let best = null, bs = -1, dark = [0, 0, 0], dn = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const r = d[i], gg = d[i + 1], b = d[i + 2], mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), sat = mx ? (mx - mn) / mx : 0, s = sat * mx;
+      if (s > bs) { bs = s; best = [r, gg, b]; }
+      if (mx < 90) { dark[0] += r; dark[1] += gg; dark[2] += b; dn++; }
+    }
+    const hex = a => '#' + a.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+    return { accent: hex(best || [240, 96, 35]), dark: dn ? hex(dark.map(v => v / dn)) : '#111111' };
+  }
+
+  /* ---------------- drawing ---------------- */
+  function wrap(g, text, maxW) {
+    const words = text.split(' '), lines = []; let cur = '';
+    for (const w of words) { const t = cur ? cur + ' ' + w : w; if (g.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t; }
+    if (cur) lines.push(cur); return lines;
+  }
+  function fitFont(g, text, family, weight, maxW, maxLines, start, min) {
+    let size = start;
+    while (size > min) { g.font = `${weight} ${size}px ${family}`; const L = wrap(g, text, maxW); if (L.length <= maxLines && L.every(l => g.measureText(l).width <= maxW)) return { size, lines: L }; size -= 4; }
+    g.font = `${weight} ${min}px ${family}`; return { size: min, lines: wrap(g, text, maxW).slice(0, maxLines) };
+  }
+  function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
+  function background(g, th, t, art) {
+    if (th.art && art) {
+      const s = Math.max(W / art.width, H / art.height) * 1.15, dx = (W - art.width * s) / 2 + Math.sin(t / 6) * 30, dy = (H - art.height * s) / 2;
+      g.save(); g.filter = 'blur(28px) saturate(1.2)'; g.drawImage(art, dx, dy, art.width * s, art.height * s); g.restore();
+      g.fillStyle = 'rgba(8,12,20,.58)'; g.fillRect(0, 0, W, H); return;
+    }
+    if (th.grad) {
+      const gr = g.createLinearGradient(0, 0, W * .35, H); th.grad.forEach((c, i) => gr.addColorStop(i / (th.grad.length - 1), c));
+      g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    } else { g.fillStyle = th.bg; g.fillRect(0, 0, W, H); }
+    if (th.dots) { g.fillStyle = th.dots; for (let y = 30; y < H; y += 42) for (let x = (y / 42 % 2) * 21 + 20; x < W; x += 42) { g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill(); } }
+    if (th.glow) { const rg = g.createRadialGradient(W / 2, 900, 60, W / 2, 900, 900); rg.addColorStop(0, th.glow + '66'); rg.addColorStop(1, th.glow + '00'); g.fillStyle = rg; g.fillRect(0, 0, W, H); }
+    if (th.lines) { g.strokeStyle = 'rgba(255,255,255,.06)'; g.lineWidth = 2; for (let y = 0; y < H; y += 64) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); } }
+    if (th.watermark) { const L = img('cfWhite'); if (L) { g.globalAlpha = .08; const w = 1500; g.drawImage(L, -260, 1300, w, w * L.height / L.width); g.globalAlpha = 1; } }
+    if (th.brush) { g.fillStyle = '#f06023'; g.globalAlpha = .9; g.beginPath(); g.moveTo(0, 1700); g.bezierCurveTo(300, 1640, 700, 1780, W, 1660); g.lineTo(W, H); g.lineTo(0, H); g.fill(); g.globalAlpha = .18; g.beginPath(); g.ellipse(980, 240, 420, 160, -.5, 0, 7); g.fill(); g.globalAlpha = 1; }
+    if (th.side) { g.save(); g.translate(W - 60, 980); g.rotate(-Math.PI / 2); g.font = '400 120px Anton'; g.textAlign = 'center'; g.fillStyle = 'rgba(255,255,255,.22)'; g.fillText(th.side, 0, 40); g.restore(); }
+  }
+  function header(g, th, cta, kind, names) {
+    if (th.logo === 'pod') { const L = img('podLogo'); if (L) g.drawImage(L, 64, 84, 210, 210 * L.height / L.width); }
+    else { const L = img('acadBadge'); if (L) g.drawImage(L, 70, 96, 180, 180); }
+    g.textAlign = 'left'; g.fillStyle = th.ink; g.font = '800 34px Montserrat';
+    g.fillText(cta.label, 300, 176);
+    g.globalAlpha = .75; g.font = '600 30px Montserrat'; g.fillText(kind === 'academy' ? 'Bible course  •  CharisFolks' : names && names.length > 1 ? 'with ' + names.join(' & ') : 'with ' + ((names && names[0]) || 'Victor Ojo') + '  •  @CharisFolks', 300, 222); g.globalAlpha = 1;
+  }
+  function hookTitle(g, th, text, t) {
+    if (!text) return;
+    const a = ease(t / 0.6), fam = th.title === 'Anton' ? 'Anton' : th.title === 'Archivo Black' ? '"Archivo Black"' : 'Montserrat';
+    const f = fitFont(g, text.toUpperCase(), fam, th.title === 'Montserrat' ? 900 : 400, W - 160, 3, th.title === 'Anton' ? 116 : 84, 50);
+    g.save(); g.globalAlpha = a; g.translate(0, (1 - a) * 40); g.textAlign = 'center'; g.fillStyle = th.ink;
+    const lh = f.size * 1.08, y0 = 450 - (f.lines.length - 1) * lh / 2;
+    f.lines.forEach((l, i) => g.fillText(l, W / 2, y0 + i * lh + f.size * 0.35));
+    g.restore();
+  }
+  function illustration(g, th, iconTl, t, art) {
+    let cur = iconTl[0], since = t; for (const k of iconTl) if (k.t <= t) cur = k;
+    since = t - cur.t;
+    const cx = W / 2, cy = 885, R = 215, pop = 0.35 + 0.65 * back(since / 0.45), breathe = 1 + Math.sin(t * 2.2) * 0.015;
+    if (art && !th.art) {
+      const s = 520 / Math.max(art.width, art.height); g.save(); rr(g, cx - art.width * s / 2, cy - art.height * s / 2, art.width * s, art.height * s, 36); g.clip();
+      g.drawImage(art, cx - art.width * s / 2, cy - art.height * s / 2, art.width * s, art.height * s); g.restore();
+      g.save(); g.translate(cx + 220, cy + 200); g.scale(pop, pop); g.fillStyle = th.disc; g.beginPath(); g.arc(0, 0, 110, 0, 7); g.fill();
+      const I = iconImg(cur.icon, th.icon); if (I) g.drawImage(I, -66, -66, 132, 132); g.restore(); return;
+    }
+    g.save(); g.translate(cx, cy); g.scale(breathe, breathe);
+    g.strokeStyle = th.disc; g.globalAlpha = .35; g.lineWidth = 6; g.beginPath(); g.arc(0, 0, R + 34 + Math.sin(t * 3) * 6, 0, 7); g.stroke(); g.globalAlpha = 1;
+    g.fillStyle = th.disc; g.beginPath(); g.arc(0, 0, R, 0, 7); g.fill();
+    g.scale(pop, pop); g.rotate((1 - ease(since / 0.5)) * -0.25);
+    const I = iconImg(cur.icon, th.icon); if (I) g.drawImage(I, -150, -150, 300, 300);
+    g.restore();
+    // sparkles around the disc
+    g.fillStyle = th.accent;
+    for (let i = 0; i < 6; i++) { const a = i * 1.047 + t * 0.4, r = R + 80 + Math.sin(t * 2 + i) * 18, s = 7 + 4 * Math.sin(t * 3 + i * 2); g.beginPath(); g.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, Math.max(2, s), 0, 7); g.fill(); }
+  }
+  // photo of whoever is speaking, with the concept icon as a badge and their name underneath
+  function cropPhoto(im) {
+    const c = document.createElement('canvas'); c.width = c.height = 640; const g = c.getContext('2d'), s = Math.min(im.width, im.height);
+    g.drawImage(im, (im.width - s) / 2, im.height > im.width ? (im.height - s) * 0.18 : 0, s, s, 0, 0, 640, 640); return c;
+  }
+  function hostPhoto() { return new Promise(res => { const i = new Image(); i.onload = () => res(cropPhoto(i)); i.onerror = () => res(null); i.src = IMG.victor; }); }
+  function speaker(g, th, st, t) {
+    let cur = st.spkTl[0]; for (const k of st.spkTl) if (k.t <= t) cur = k;
+    const p = st.people[cur.p] || st.people[0], since = t - cur.t, cx = W / 2, cy = 870, R = 228;
+    let ic = st.iconTl[0]; for (const k of st.iconTl) if (k.t <= t) ic = k;
+    const pop = 0.6 + 0.4 * back(since / 0.45), breathe = 1 + Math.sin(t * 2.2) * 0.012;
+    g.save(); g.translate(cx, cy); g.scale(breathe * pop, breathe * pop);
+    g.strokeStyle = th.disc; g.globalAlpha = .35; g.lineWidth = 6; g.beginPath(); g.arc(0, 0, R + 30 + Math.sin(t * 3) * 6, 0, 7); g.stroke(); g.globalAlpha = 1;
+    g.fillStyle = th.hiBg; g.beginPath(); g.arc(0, 0, R + 12, 0, 7); g.fill();
+    if (p.photo) { g.save(); g.beginPath(); g.arc(0, 0, R, 0, 7); g.clip(); g.drawImage(p.photo, -R, -R, R * 2, R * 2); g.restore(); }
+    else { g.fillStyle = th.hiBg; g.beginPath(); g.arc(0, 0, R, 0, 7); g.fill(); g.fillStyle = th.hi; g.font = '900 170px Montserrat'; g.textAlign = 'center'; g.fillText((p.name || '?').trim().split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase(), 0, 60); }
+    g.restore();
+    const ipop = 0.35 + 0.65 * back((t - ic.t) / 0.45);
+    g.save(); g.translate(cx + 178, cy + 150); g.scale(ipop, ipop); g.fillStyle = th.hiBg; g.beginPath(); g.arc(0, 0, 92, 0, 7); g.fill();
+    g.strokeStyle = th.bg || '#ffffff'; g.lineWidth = 8; g.stroke(); const I = iconImg(ic.icon, th.hi); if (I) g.drawImage(I, -58, -58, 116, 116); g.restore();
+    if (p.name) {
+      g.font = '800 38px Montserrat'; g.textAlign = 'center'; const tw = g.measureText(p.name).width, y = cy + R - 20, a = ease(since / 0.35);
+      g.save(); g.globalAlpha = a; g.fillStyle = th.hiBg; rr(g, cx - tw / 2 - 30, y - 31, tw + 60, 62, 31); g.fill(); g.fillStyle = th.hi; g.fillText(p.name, cx, y + 13); g.restore();
+    }
+  }
+  function captions(g, th, ch, t) {
+    const c = ch.find(k => t >= k.s - 0.05 && t < k.until); if (!c) return;
+    g.font = '900 88px Montserrat'; g.textAlign = 'left';
+    const words = c.words.map(w => w.w), sp = 44, maxW = W - 150;
+    const lines = []; let cur = [], cw = 0;
+    words.forEach((w, i) => { const ww = g.measureText(w).width; if (cur.length && cw + sp + ww > maxW) { lines.push(cur); cur = []; cw = 0; } cur.push(i); cw += (cur.length > 1 ? sp : 0) + ww; });
+    if (cur.length) lines.push(cur);
+    const lh = 112, y0 = 1250 - (lines.length - 1) * lh / 2, appear = 0.7 + 0.3 * back((t - c.s) / 0.25);
+    lines.forEach((ln, li) => {
+      const widths = ln.map(i => g.measureText(words[i]).width), tot = widths.reduce((a, b) => a + b, 0) + sp * (ln.length - 1);
+      let x = (W - tot) / 2; const y = y0 + li * lh;
+      ln.forEach((i, k) => {
+        const w = c.words[i], on = t >= w.s - 0.03 && t < (c.words[i + 1] ? c.words[i + 1].s : c.until), past = t >= w.s;
+        g.save(); const sc = on ? 1 + 0.08 * (1 - ease((t - w.s) / 0.18)) : 1; g.translate(x + widths[k] / 2, y); g.scale(sc * appear, sc * appear);
+        if (on) { g.fillStyle = th.hiBg; rr(g, -widths[k] / 2 - 16, -76, widths[k] + 32, 102, 20); g.fill(); }
+        g.fillStyle = on ? th.hi : th.cap; g.globalAlpha = past || on ? 1 : 0.55;
+        if (!on && (th.cap === '#ffffff')) { g.lineWidth = 10; g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineJoin = 'round'; g.strokeText(words[i], -widths[k] / 2, 0); }
+        g.fillText(words[i], -widths[k] / 2, 0); g.restore();
+        x += widths[k] + sp;
+      });
+    });
+  }
+  function bars(g, th, env, t, dur) {
+    const n = 36, bw = 14, gap = 10, x0 = (W - (n * bw + (n - 1) * gap)) / 2, y = 1470;
+    g.fillStyle = th.bar;
+    for (let i = 0; i < n; i++) {
+      const k = Math.floor((t + (i - n / 2) * 0.03) * 50), v = env[clamp(k, 0, env.length - 1)] || 0;
+      const h = 10 + v * 110 * (0.6 + 0.4 * Math.sin(i * 1.7)); rr(g, x0 + i * (bw + gap), y - h / 2, bw, h, 7); g.fill();
+    }
+    g.globalAlpha = .25; g.fillStyle = th.ink; rr(g, 140, 1548, W - 280, 10, 5); g.fill(); g.globalAlpha = 1;
+    g.fillStyle = th.bar; rr(g, 140, 1548, (W - 280) * clamp(t / dur, 0, 1), 10, 5); g.fill();
+    g.fillStyle = th.ink; g.globalAlpha = .8; g.textAlign = 'center'; g.font = '700 34px Montserrat';
+    g.fillText(th.group === 'academy' ? 'Full course at academy.charisfolks.org' : 'Full episode on Spotify  •  charisfolks.org', W / 2, 1640); g.globalAlpha = 1;
+  }
+  function spotify(g, x, y, h) {
+    g.save(); g.fillStyle = '#000000'; rr(g, x, y, 470, h, h / 2); g.fill();
+    g.fillStyle = '#1ed760'; g.beginPath(); g.arc(x + h / 2 + 6, y + h / 2, h / 2 - 14, 0, 7); g.fill();
+    g.strokeStyle = '#000'; g.lineCap = 'round'; const cx = x + h / 2 + 6, cy = y + h / 2;
+    [[-14, 30, 7], [2, 24, 6], [16, 17, 5]].forEach(([dy, r, lw]) => { g.lineWidth = lw; g.beginPath(); g.arc(cx, cy + dy + r * 1.4, r * 1.6, -Math.PI * 0.75, -Math.PI * 0.25); g.stroke(); });
+    g.fillStyle = '#fff'; g.textAlign = 'left'; g.font = '600 28px Montserrat'; g.fillText('Listen on', x + h + 20, y + h / 2 - 8); g.font = '900 44px Montserrat'; g.fillText('Spotify', x + h + 20, y + h / 2 + 36);
+    g.restore();
+  }
+  function endCard(g, th, cta, kind, t, art) {
+    const a = ease(t / 0.5);
+    g.save(); g.globalAlpha = a; background(g, th, t, art); g.restore();
+    g.save(); g.globalAlpha = a; g.textAlign = 'center';
+    const s = back(t / 0.6);
+    if (th.logo === 'pod') { const L = img('podLogo'); if (L) { const w = 520 * s; g.drawImage(L, W / 2 - w / 2, 300, w, w * L.height / L.width); } }
+    else { const L = img('acadBadge'); if (L) { const w = 460 * s; g.drawImage(L, W / 2 - w / 2, 330, w, w); } }
+    g.fillStyle = th.ink; g.font = '900 64px Montserrat';
+    const L1 = wrap(g, cta.line1, W - 160); L1.forEach((l, i) => g.fillText(l, W / 2, 1000 + i * 76));
+    let y = 1000 + L1.length * 76 + 40;
+    if (cta.spotify) { spotify(g, W / 2 - 235, y, 120); y += 170; g.fillStyle = th.ink; g.font = '700 40px Montserrat'; g.fillText('and on', W / 2, y); y += 40; }
+    g.fillStyle = th.hiBg; g.font = '900 54px Montserrat'; const tw = g.measureText(cta.url).width;
+    rr(g, W / 2 - tw / 2 - 40, y, tw + 80, 104, 52); g.fill(); g.fillStyle = th.hi; g.fillText(cta.url, W / 2, y + 70);
+    g.fillStyle = th.ink; g.globalAlpha = a * 0.8; g.font = '600 36px Montserrat'; g.fillText(kind === 'academy' ? 'Inspiring excellence' : 'Clarifying controversial Christian topics', W / 2, y + 190);
+    g.restore();
+  }
+
+  /* ================= MOTION style: kinetic text, info cards, tags, tiles, wipes ================= */
+  const MOTION = {
+    'pod-cream': { dark: ['#ef4138', '#7a1020'], light: '#fdeee9', accD: '#ffe08a', accL: '#ef4138', inkL: '#1a0d0b', blob: '#ffb199' },
+    'pod-sunset': { dark: ['#f25c05', '#8f1239'], light: '#fff3e6', accD: '#ffe08a', accL: '#e8420c', inkL: '#2a0a10', blob: '#faaa13' },
+    'pod-night': { dark: ['#1b3d5e', '#0b1a28'], light: '#eef1f5', accD: '#f06023', accL: '#f06023', inkL: '#0e2132', blob: '#f06023' },
+    'acad-orange': { dark: ['#f47a3c', '#c0410c'], light: '#fff3ec', accD: '#0e2132', accL: '#f06023', inkL: '#0e2132', blob: '#ffc29e' },
+    'acad-navy': { dark: ['#1d4266', '#0e2132'], light: '#eef1f5', accD: '#f06023', accL: '#f06023', inkL: '#0e2132', blob: '#f06023' },
+    'acad-paper': { dark: ['#13304a', '#08141f'], light: '#ffffff', accD: '#f06023', accL: '#f06023', inkL: '#0e2132', blob: '#f9b48f' }
+  };
+  const MONO = '"Space Mono", ui-monospace, monospace', SERIF = '"DM Serif Display", Georgia, serif';
+  const calm = t => 1 - Math.pow(1 - clamp(t, 0, 1), 5);
+  let grainTile = null;
+  function grain(g) {
+    if (!grainTile) { const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'), d = x.createImageData(256, 256); let s = 9; for (let i = 0; i < d.data.length; i += 4) { s = (s * 16807) % 2147483647; const v = s % 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; } x.putImageData(d, 0, 0); grainTile = g.createPattern(c, 'repeat'); }
+    g.save(); g.globalAlpha = 0.045; g.globalCompositeOperation = 'overlay'; g.fillStyle = grainTile; g.fillRect(0, 0, W, H); g.restore();
+  }
+  const BOOKS = 'GENESIS EXODUS LEVITICUS NUMBERS DEUTERONOMY JOSHUA JUDGES RUTH SAMUEL KINGS CHRONICLES EZRA NEHEMIAH ESTHER JOB PSALM PSALMS PROVERBS ECCLESIASTES ISAIAH JEREMIAH LAMENTATIONS EZEKIEL DANIEL HOSEA JOEL AMOS OBADIAH JONAH MICAH NAHUM HABAKKUK ZEPHANIAH HAGGAI ZECHARIAH MALACHI MATTHEW MARK LUKE JOHN ACTS ROMANS CORINTHIANS GALATIANS EPHESIANS PHILIPPIANS COLOSSIANS THESSALONIANS TIMOTHY TITUS PHILEMON HEBREWS JAMES PETER JUDE REVELATION'.split(' ');
+  const NUMW = { ZERO: 0, ONE: 1, TWO: 2, THREE: 3, FOUR: 4, FIVE: 5, SIX: 6, SEVEN: 7, EIGHT: 8, NINE: 9, TEN: 10, ELEVEN: 11, TWELVE: 12, THIRTEEN: 13, FOURTEEN: 14, FIFTEEN: 15, SIXTEEN: 16, SEVENTEEN: 17, EIGHTEEN: 18, NINETEEN: 19, TWENTY: 20, THIRTY: 30, FORTY: 40, FIFTY: 50, SIXTY: 60, SEVENTY: 70, EIGHTY: 80, NINETY: 90 };
+  const ORD = { FIRST: 1, SECOND: 2, THIRD: 3, FOURTH: 4, FIFTH: 5, SIXTH: 6, SEVENTH: 7, EIGHTH: 8, NINTH: 9, TENTH: 10 };
+  const STOP = new Set('THE A AN AND OR BUT SO TO OF IN ON AT FOR WITH IS ARE WAS WERE BE BEEN IT THIS THAT THESE THOSE I YOU WE HE SHE THEY ME US HIM HER THEM MY YOUR OUR HIS THEIR ITS AM DO DOES DID HAVE HAS HAD NOT NO YES IF THEN THAN AS BY FROM UP OUT ABOUT INTO OVER JUST VERY REALLY CAN WILL WOULD SHOULD COULD GOING GONNA WANT KNOW LIKE GET GOT WHAT WHICH WHO WHEN WHERE HOW ALL SOME ANY THERE HERE ONE ALSO BECAUSE LET LETS THING THINGS WAY OKAY YEAH RIGHT WELL SAY SAID TELL MEAN SEE YOU\'RE IT\'S I\'M THAT\'S DON\'T WE\'RE THERE\'S EACH EVERY'.split(' '));
+  const W_ = w => w.replace(/[^A-Z0-9']/g, '');
+  // read spoken numbers ("THIRTY FIVE" -> 35) starting at index i; returns {v, n} or null
+  function readNum(ws, i) {
+    let v = 0, cur = 0, n = 0;
+    for (let k = i; k < ws.length; k++) {
+      const w = W_(ws[k].w);
+      if (/^\d+$/.test(w)) { if (n) break; return { v: +w, n: 1 }; }
+      if (w in NUMW) { cur += NUMW[w]; n++; } else if (w === 'HUNDRED' && n) { cur *= 100; n++; } else if (w === 'THOUSAND' && n) { v += cur * 1000; cur = 0; n++; } else if (w === 'MILLION' && n) { v += cur * 1e6; cur = 0; n++; } else break;
+    }
+    return n ? { v: v + cur, n } : null;
+  }
+  const fmtN = v => v >= 1000 ? v.toLocaleString('en-US') : String(v);
+  // a scene plan for a clip when Claude is not available: numbers, Bible references, concept tags and key phrases
+  function autoBeats(words, start, end) {
+    const ws = words.filter(w => w.s >= start - 0.05 && w.s < end && !FILLER.has(w.w)), groups = []; let cur = [];
+    ws.forEach((w, i) => { const gap = i && w.s - ws[i - 1].e > 0.55; if (cur.length && ((gap && cur.length >= 6) || cur.length >= 16 || w.s - cur[0].s > 6.5)) { groups.push(cur); cur = []; } cur.push(w); });
+    if (cur.length) groups.push(cur);
+    const beats = [], big = []; let lastKind = '';
+    for (const g of groups) {
+      let b = null;
+      for (let i = 0; i < g.length && !b; i++) {
+        const w = W_(g[i].w);
+        if (BOOKS.includes(w)) { const c = readNum(g, i + 1); if (c) { let ref = w + ' ' + c.v, j = i + 1 + c.n; if (g[j] && /^(VERSE|VERSES|COLON)$/.test(W_(g[j].w))) j++; const v = readNum(g, j); if (v) ref += ':' + v.v; b = { t: g[i].s, kind: 'verse', a: ref, b: g.slice(j + (v ? v.n : 0)).slice(0, 8).map(x => x.w).join(' ') }; } }
+      }
+      for (let i = 0; i < g.length && !b; i++) {
+        const w = W_(g[i].w), o = ORD[w], r = o ? null : readNum(g, i);
+        if (o && g[i + 1] && !(i && /^(AT|THE)$/.test(W_(g[i - 1].w))) && !(W_(g[i + 1].w) === 'OF' && g[i + 2] && W_(g[i + 2].w) === 'ALL')) { const lab = g.slice(i + 1).find(x => !STOP.has(W_(x.w))); b = { t: g[i].s, kind: 'number', a: '#' + o, b: lab ? W_(lab.w) : 'POINT' }; big.push({ t: g[i].s, w: g[i].w }); }
+        else if (r && (r.v >= 2 || r.n > 1) && W_(g[i].w) !== 'ONE') { const lab = g.slice(i + r.n).find(x => !STOP.has(W_(x.w))); b = { t: g[i].s, kind: 'number', a: fmtN(r.v), b: lab ? W_(lab.w) : '' }; big.push({ t: g[i + r.n - 1].s, w: g[i + r.n - 1].w }); }
+      }
+      if (!b) {
+        const keys = g.filter(x => WORD2ICON[W_(x.w)] && !STOP.has(W_(x.w)) && W_(x.w).length > 3 && !['LOOK', 'HEAR', 'WORD', 'WORDS', 'TIME', 'READ', 'MAKE', 'TALK'].includes(W_(x.w)));
+        if (keys.length && lastKind !== 'tags') b = { t: keys[0].s, kind: 'tags', a: WORD2ICON[W_(keys[0].w)], b: [...new Set(keys.map(x => W_(x.w)))].slice(0, 2).join(', ') };
+      }
+      if (!b) {
+        let best = [], run = [];
+        for (const x of g) { if (!STOP.has(W_(x.w)) && W_(x.w).length > 2) { run.push(x); if (run.length > best.length) best = run.slice(); } else run = []; }
+        if (best.length) b = { t: best[0].s, kind: 'card', a: lastKind === 'card' ? 'REMEMBER THIS' : 'KEY IDEA', b: best.slice(0, 4).map(x => W_(x.w)).join(' ') };
+      }
+      if (b) { b.t = Math.max(start, g[0].s); beats.push(b); lastKind = b.kind; }
+      const c = g.filter(x => !STOP.has(W_(x.w)) && W_(x.w).length > 3).pop(); if (c && !big.some(k => Math.abs(k.t - c.s) < 2)) big.push({ t: c.s, w: c.w });
+    }
+    return { beats, big };
+  }
+  // the scene list as editable text, times in seconds from the clip start
+  function beatsToText(plan, start) {
+    const r = t => (Math.max(0, t - start)).toFixed(1);
+    return [...plan.beats.map(b => `${r(b.t)} | ${b.kind} | ${b.a} | ${b.b}`), ...plan.big.map(k => `${r(k.t)} | big | ${W_(k.w)}`)].sort((a, b) => parseFloat(a) - parseFloat(b)).join('\n');
+  }
+  function textToBeats(text) {
+    const beats = [], big = [];
+    for (const line of text.split('\n')) {
+      const p = line.split('|').map(s => s.trim()); if (p.length < 3 || !isFinite(parseFloat(p[0]))) continue;
+      const t = parseFloat(p[0]), kind = p[1].toLowerCase();
+      if (kind === 'big') big.push({ t, w: p[2].toUpperCase() });
+      else if (['card', 'tags', 'number', 'tiles', 'compare', 'verse', 'quote'].includes(kind)) beats.push({ t, kind, a: p[2] || '', b: p.slice(3).join(' | ') });
+    }
+    return { beats: beats.sort((a, b) => a.t - b.t), big };
+  }
+
+  function blobBg(g, M, dark, t, seed) {
+    if (dark) { const gr = g.createLinearGradient(0, 0, W * 0.3, H); gr.addColorStop(0, M.dark[0]); gr.addColorStop(1, M.dark[1]); g.fillStyle = gr; }
+    else g.fillStyle = M.light;
+    g.fillRect(0, 0, W, H);
+    for (let i = 0; i < 3; i++) {
+      const x = W * (0.2 + 0.6 * ((Math.sin(seed * 3.1 + i * 2.3) + 1) / 2)) + Math.sin(t * 0.15 + i) * 40, y = H * (0.2 + 0.25 * i) + Math.cos(t * 0.12 + i * 1.7) * 50;
+      const rg = g.createRadialGradient(x, y, 0, x, y, 520);
+      if (dark) { rg.addColorStop(0, 'rgba(255,255,255,0.07)'); rg.addColorStop(1, 'rgba(255,255,255,0)'); } else { rg.addColorStop(0, M.blob + '33'); rg.addColorStop(1, M.blob + '00'); }
+      g.fillStyle = rg; g.fillRect(0, 0, W, H);
+    }
+  }
+  function mHeader(g, st, ink, line) {
+    const th = st.theme, L = img(th.logo === 'pod' ? 'podLogo' : 'acadBadge');
+    if (L) { const h = 92, w = h * L.width / L.height; g.drawImage(L, 56, 58, w, h); }
+    g.fillStyle = ink; g.globalAlpha = .75; g.font = `700 22px ${MONO}`; g.textAlign = 'left';
+    const lab = (CTA[th.group].label + (st.series ? '  ·  ' + st.series.toUpperCase() : '')).slice(0, 56);
+    g.fillText(lab, 190, 100); g.globalAlpha = .5; g.font = `400 20px ${MONO}`;
+    g.fillText(th.group === 'academy' ? 'ACADEMY.CHARISFOLKS.ORG' : 'SPOTIFY  ·  CHARISFOLKS.ORG', 190, 132);
+    g.globalAlpha = .25; g.fillStyle = line; g.fillRect(56, 172, W - 112, 3); g.globalAlpha = 1;
+  }
+  // words of the current phrase typed in the upper left as they are spoken; key words land big in the accent colour
+  function kinetic(g, st, t, ink, acc) {
+    const ph = st.phrases.find(p => t >= p.s - 0.05 && t < p.until); if (!ph) return;
+    const x0 = 64, maxW = W - 128; let x = x0, y = 300; const size = 60, lh = 74;
+    g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    for (const w of ph.words) {
+      if (t < w.s - 0.02) break;
+      const a = calm((t - w.s) / 0.3), isBig = st.bigSet.has(w.s.toFixed(2)) && y < 640;
+      if (isBig) {
+        const word = w.w.charAt(0) + w.w.slice(1).toLowerCase(), bs = fitFont(g, word, SERIF, 'italic 400', maxW, 1, 168, 70).size; g.font = `italic 400 ${bs}px ${SERIF}`;
+        if (x > x0) { x = x0; y += lh; } y += bs * 0.78;
+        g.save(); g.globalAlpha = a; g.fillStyle = acc; g.translate(0, (1 - a) * 16); g.fillText(word, x0, y); g.restore();
+        y += size + 24; x = x0; continue;
+      }
+      g.font = `900 ${size}px Montserrat`; const ww = g.measureText(w.w).width;
+      if (x + ww > x0 + maxW) { x = x0; y += lh; }
+      if (y > 860) break;
+      g.save(); g.globalAlpha = a; g.fillStyle = ink; g.translate(0, (1 - a) * 10); g.fillText(w.w, x, y); g.restore();
+      x += ww + 18;
+      if (y > 820) break;
+    }
+  }
+  // small word-by-word captions low on the screen, with the current word bold
+  function lowCaps(g, st, t, ink) {
+    const c = st.chunks.find(k => t >= k.s - 0.05 && t < k.until); if (!c) return;
+    const items = c.words.filter(w => t >= w.s - 0.03).map(w => { const on = t < (c.words[c.words.indexOf(w) + 1]?.s ?? c.until); const big = st.bigSet.has(w.s.toFixed(2)); return { w, on, big, f: big ? `900 76px Montserrat` : on ? `800 46px Montserrat` : `500 38px Montserrat` }; });
+    let tot = 0; items.forEach(it => { g.font = it.f; it.wd = g.measureText(it.big ? it.w.w.toLowerCase() + '.' : it.w.w.toLowerCase()).width; tot += it.wd + 22; });
+    let x = (W - tot + 22) / 2; const y = 1560; g.textAlign = 'left';
+    for (const it of items) { g.font = it.f; g.fillStyle = ink; g.globalAlpha = it.on || it.big ? 1 : 0.8; g.fillText(it.big ? it.w.w.toLowerCase() + '.' : it.w.w.toLowerCase(), x, y); x += it.wd + 22; }
+    g.globalAlpha = 1;
+  }
+  function shadowed(g, fn) { g.save(); g.shadowColor = 'rgba(0,0,0,.16)'; g.shadowBlur = 50; g.shadowOffsetY = 20; fn(); g.restore(); }
+  function pill(g, x, y, text, bg, fg, size = 34) {
+    g.font = `900 ${size}px Montserrat`; const w = g.measureText(text).width + size * 1.3, h = size * 1.75;
+    shadowed(g, () => { g.fillStyle = bg; rr(g, x, y - h / 2, w, h, h / 2); g.fill(); });
+    g.fillStyle = fg; g.textAlign = 'left'; g.fillText(text, x + size * 0.65, y + size * 0.36); return w;
+  }
+  // the info graphic for the current beat
+  function visual(g, st, b, t, dark, M) {
+    const since = t - b.t, inA = calm(since / 0.7), ink = dark ? '#ffffff' : M.inkL, acc = dark ? M.accD : M.accL;
+    const cardBg = dark ? 'rgba(255,255,255,.14)' : M.dark[1], cardInk = dark ? M.accD : M.accD === M.dark[1] ? '#ffffff' : M.accD;
+    const cy = 1080;
+    g.save(); g.translate(0, (1 - inA) * 48); g.globalAlpha = calm(since / 0.5);
+    if (b.kind === 'card' || b.kind === 'quote') {
+      g.translate(W / 2, cy);
+      g.font = `900 72px Montserrat`; const lines = wrap(g, b.b.toUpperCase(), W - 220).slice(0, 3), h = 120 + lines.length * 80;
+      shadowed(g, () => { g.fillStyle = cardBg; rr(g, -W / 2 + 60, -h / 2, W - 120, h, 34); g.fill(); });
+      g.fillStyle = cardInk; g.globalAlpha *= 0.8; g.font = `700 24px ${MONO}`; g.textAlign = 'left'; g.fillText(b.a.toUpperCase(), -W / 2 + 110, -h / 2 + 64); g.globalAlpha = calm(since / 0.5);
+      g.font = `900 72px Montserrat`; lines.forEach((l, i) => g.fillText(l, -W / 2 + 110, -h / 2 + 150 + i * 80));
+    } else if (b.kind === 'verse') {
+      g.translate(W / 2, cy); g.font = `italic 400 58px ${SERIF}`; const vq = b.b.toLowerCase().replace(/^./, c => c.toUpperCase()), lines = wrap(g, '“' + vq + '”', W - 260).slice(0, 4), h = 230 + lines.length * 64;
+      shadowed(g, () => { g.fillStyle = cardBg; rr(g, -W / 2 + 60, -h / 2, W - 120, h, 34); g.fill(); });
+      const I = iconImg('book-open', '#ffffff'); g.fillStyle = acc; rr(g, -W / 2 + 100, -h / 2 + 40, 96, 96, 24); g.fill(); if (I) g.drawImage(I, -W / 2 + 116, -h / 2 + 56, 64, 64);
+      g.fillStyle = cardInk; g.font = '900 64px Montserrat'; g.textAlign = 'left'; g.fillText(b.a.toUpperCase(), -W / 2 + 224, -h / 2 + 112);
+      g.fillStyle = '#ffffff'; g.font = `italic 400 58px ${SERIF}`; lines.forEach((l, i) => g.fillText(l, -W / 2 + 110, -h / 2 + 224 + i * 66));
+    } else if (b.kind === 'tags') {
+      const items = b.b.split(',').map(s => s.trim().toUpperCase()).filter(Boolean).slice(0, 3), icon = ICONS[b.a] ? b.a : 'sparkles';
+      const x0 = 90, y0 = cy - (items.length - 1) * 70; const ip = 0.85 + 0.15 * calm(since / 0.6);
+      g.save(); g.translate(x0 + 100, y0); g.scale(ip, ip); shadowed(g, () => { g.fillStyle = acc; rr(g, -100, -100, 200, 200, 46); g.fill(); });
+      const I = iconImg(icon, dark && acc === M.accD && M.accD !== '#0e2132' ? M.dark[1] : '#ffffff'); if (I) g.drawImage(I, -70, -70, 140, 140); g.restore();
+      items.forEach((s, i) => { const a = calm((since - 0.3 - i * 0.4) / 0.6); if (a <= 0) return; g.save(); g.globalAlpha *= a; g.translate(x0 + 240 + (1 - a) * 30, y0 + i * 140); pill(g, 0, 0, s, i === 1 ? '#e5322d' : '#121212', '#ffffff', 54); g.restore(); });
+    } else if (b.kind === 'number' || b.kind === 'tiles') {
+      const items = b.kind === 'number' ? [{ v: b.a, l: b.b }] : b.a.split(';').map(s => s.trim()).filter(Boolean).slice(0, 3).map(s => { const m = s.match(/^(\S+)\s*(.*)$/); return { v: m[1], l: m[2] }; });
+      const n = items.length, tw = n === 1 ? 420 : 290, gap = 30, x0 = (W - (n * tw + (n - 1) * gap)) / 2;
+      items.forEach((it, i) => {
+        const a = calm((since - i * 0.45) / 0.7); if (a <= 0) return; const x = x0 + i * (tw + gap), mid = n === 1 || i === 1;
+        g.save(); g.globalAlpha *= a; g.translate(x + tw / 2, cy + (1 - a) * 30);
+        shadowed(g, () => { g.fillStyle = mid ? acc : '#ffffff'; rr(g, -tw / 2, -tw / 2, tw, tw, 36); g.fill(); });
+        const num = parseFloat(String(it.v).replace(/[,#]/g, '')), shown = isFinite(num) && !/#/.test(it.v) ? fmtN(Math.round(num * calm((since - i * 0.45) / 1.1))) : it.v;
+        g.fillStyle = mid && acc !== '#ffffff' && acc !== '#ffe08a' ? '#ffffff' : '#141414'; g.textAlign = 'center';
+        const fs = fitFont(g, String(shown), 'Montserrat', 900, tw - 40, 1, n === 1 ? 200 : 130, 50).size; g.font = `900 ${fs}px Montserrat`; g.fillText(shown, 0, fs * 0.3);
+        g.font = `800 ${n === 1 ? 34 : 26}px Montserrat`; wrap(g, String(it.l).toUpperCase(), tw - 40).slice(0, 2).forEach((l, k) => g.fillText(l, 0, tw / 2 - 70 + k * 32));
+        g.restore();
+      });
+    } else if (b.kind === 'compare') {
+      const items = b.a.split(';').map(s => s.trim()).filter(Boolean).slice(0, 3).map(s => { const m = s.match(/^([\d.,]+)\s*(.*)$/); return m ? { v: parseFloat(m[1].replace(/,/g, '')), raw: m[1], l: m[2] } : null; }).filter(Boolean);
+      if (items.length) {
+        const mx = Math.max(...items.map(i => i.v)), n = items.length, bw = 260, gap = 70, x0 = (W - (n * bw + (n - 1) * gap)) / 2, base = cy + 230;
+        items.forEach((it, i) => {
+          const gr = calm((since - i * 0.3) / 1.0), h = Math.max(30, 460 * it.v / mx) * gr, x = x0 + i * (bw + gap);
+          g.fillStyle = i === n - 1 ? acc : (dark ? 'rgba(255,255,255,.3)' : M.dark[1] + '66'); rr(g, x, base - h, bw, h, 12); g.fill();
+          g.fillStyle = ink; g.textAlign = 'center'; g.font = '900 52px Montserrat'; g.fillText(it.raw, x + bw / 2, base - h - 24);
+          g.font = `700 24px ${MONO}`; g.fillText(it.l.toUpperCase(), x + bw / 2, base + 44);
+        });
+        if (b.b) { g.save(); g.translate(W / 2, base + 120); const a = calm((since - 0.8) / 0.6); if (a > 0) { g.globalAlpha *= a; g.font = '900 40px Montserrat'; const w = g.measureText(b.b.toUpperCase()).width + 52; pill(g, -w / 2, 0, b.b.toUpperCase(), acc, acc === '#ffffff' || acc === '#ffe08a' ? '#141414' : '#ffffff', 40); } g.restore(); }
+      }
+    }
+    g.restore();
+  }
+  // staircase wipe in the accent colour between scenes
+  function wipe(g, colour, p, under) {
+    if (p <= 0 || p >= 1) return;
+    const io = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    const band = (c, d) => { const q = clamp((p - d) / 0.85, 0, 1), top = H * (1 - io(clamp(q * 2, 0, 1))), bot = H * (1 - io(clamp(q * 2 - 1, 0, 1))); if (bot > top) { g.fillStyle = c; g.fillRect(0, top, W, bot - top); } };
+    band(colour, 0); if (under) band(under, 0.12);
+  }
+  function wipeOld(g, colour, p) {
+    if (p <= 0 || p >= 1) return; const n = 9, sw = W / n; g.fillStyle = colour;
+    for (let i = 0; i < n; i++) {
+      const k = clamp(p * 2.2 - (n - 1 - i) * 0.12, 0, 2.2);
+      if (k <= 1) { const h = H * ease(k); g.fillRect(i * sw, H - h, sw + 1, h); }
+      else { const h = H * ease(k - 1.2); if (k < 1.2) g.fillRect(i * sw, 0, sw + 1, H); else g.fillRect(i * sw, 0, sw + 1, H - h); }
+    }
+  }
+  function photoCard(g, ph, cx, cy, w, h, t, ring) {
+    shadowed(g, () => { g.fillStyle = ring; rr(g, cx - w / 2 + 18, cy - h / 2 + 18, w, h, 40); g.fill(); });
+    g.save(); rr(g, cx - w / 2, cy - h / 2, w, h, 40); g.clip(); g.fillStyle = ring; g.fillRect(cx - w / 2, cy - h / 2, w, h);
+    if (ph) { const s = Math.max(w / ph.width, h / ph.height); g.drawImage(ph, cx - ph.width * s / 2, cy - h / 2, ph.width * s, ph.height * s); }
+    g.restore();
+  }
+  const INTRO = 2.6;
+  function motionFrame(g, st, t) {
+    const th = st.theme, M = st.M;
+    if (t >= st.dur) return motionEnd(g, st, t - st.dur);
+    const bi = st.beats.reduce((k, b, i) => b.t <= t ? i : k, -1), dark = Math.floor((bi + 1) / 2) % 2 === 0;
+    const inIntro = st.intro && t < INTRO;
+    if (inIntro) { motionIntro(g, st, t); }
+    else {
+      blobBg(g, M, dark, t, bi + 1);
+      const ink = dark ? '#ffffff' : M.inkL, acc = dark ? M.accD : M.accL;
+      mHeader(g, st, ink, ink);
+      kinetic(g, st, t, ink, acc);
+      if (bi >= 0) visual(g, st, st.beats[bi], t, dark, M);
+      speakerChip(g, st, t, ink, acc, dark);
+      g.globalAlpha = .25; g.fillStyle = ink; g.fillRect(56, 1700, W - 112, 4); g.globalAlpha = 1; g.fillStyle = acc; g.fillRect(56, 1700, (W - 112) * clamp(t / st.dur, 0, 1), 4);
+    }
+    // wipes: out of the intro, and on every third scene change
+    grain(g);
+    const wc = M.accD === '#0e2132' ? '#0e2132' : M.accD;
+    if (st.intro) wipe(g, wc, (t - (INTRO - 0.45)) / 0.9, M.dark[1]);
+    st.beats.forEach((b, i) => { if (i % 2 === 1) wipe(g, wc, (t - b.t + 0.45) / 0.9, dark ? M.light : M.dark[1]); });
+  }
+  function speakerChip(g, st, t, ink, acc, dark) {
+    if (!st.people || st.people.length < 2 || !st.showPeople) return;
+    let cur = st.spkTl[0]; for (const k of st.spkTl) if (k.t <= t) cur = k; const p = st.people[cur.p] || st.people[0], a = calm((t - cur.t) / 0.6);
+    g.save(); g.globalAlpha = a; g.translate(60, 1480);
+    g.fillStyle = acc; g.beginPath(); g.arc(50, 0, 54, 0, 7); g.fill();
+    if (p.photo) { g.save(); g.beginPath(); g.arc(50, 0, 48, 0, 7); g.clip(); g.drawImage(p.photo, 2, -48, 96, 96); g.restore(); }
+    pill(g, 118, 0, (p.name || 'Speaker').toUpperCase(), dark ? '#ffffff' : '#121212', dark ? '#121212' : '#ffffff', 30);
+    g.restore();
+  }
+  function motionIntro(g, st, t) {
+    const M = st.M, th = st.theme; blobBg(g, M, false, t, 0); mHeader(g, st, M.inkL, M.inkL);
+    const a = ease(t / 0.5);
+    g.save(); g.globalAlpha = a; pill(g, 60, 250, th.group === 'academy' ? 'BIBLE COURSE' : 'PODCAST', M.accL, '#ffffff', 26); g.restore();
+    const f = fitFont(g, st.hook || '', 'Montserrat', 900, W - 120, 3, 112, 60); g.textAlign = 'left';
+    f.lines.forEach((l, i) => { const k = calm((t - 0.1 - i * 0.12) / 0.7); g.save(); g.globalAlpha = k; g.translate(0, (1 - k) * 20); g.fillStyle = i === f.lines.length - 1 ? M.accL : M.inkL; g.font = `900 ${f.size}px Montserrat`; g.fillText(l, 60, 300 + f.size * 0.85 + i * f.size * 1.02); g.restore(); });
+    const host = st.people && st.people[0], ph = host && host.photo, k = 0.94 + 0.06 * calm((t - 0.2) / 0.9), y0 = 300 + f.lines.length * f.size * 1.02 + 60;
+    const h = Math.min(640, 1460 - y0), w = h * 0.8;
+    if (ph || true) { g.save(); g.translate(W / 2, y0 + h / 2); g.globalAlpha = calm((t - 0.2) / 0.6); g.scale(k, k); photoCard(g, ph, 0, 0, w, h, t, M.dark[1]); if (!ph) { const I = iconImg(th.group === 'academy' ? 'graduation-cap' : 'mic', '#ffffff'); if (I) g.drawImage(I, -110, -110, 220, 220); } g.restore(); }
+    g.save(); g.globalAlpha = ease((t - 0.6) / 0.4); g.fillStyle = M.inkL; g.textAlign = 'left'; g.font = `400 22px ${MONO}`; g.fillText(st.people && st.people.length > 1 ? 'WITH THE HOST AND GUEST' : 'WITH THE HOST', 60, 1560);
+    g.font = '900 60px Montserrat'; g.fillText(st.people && st.people.length > 1 ? st.people.map(p => p.name).filter(Boolean).join(' & ') : (host && host.name) || 'Victor Ojo', 60, 1630);
+    g.globalAlpha *= .3; g.fillRect(60, 1665, W - 120, 3); g.restore();
+  }
+  function motionEnd(g, st, t) {
+    const M = st.M, th = st.theme, cta = CTA[th.group], a = ease(t / 0.4);
+    blobBg(g, M, true, t, 9); mHeader(g, st, '#ffffff', '#ffffff');
+    const acad = th.group === 'academy';
+    g.save(); g.globalAlpha = a; g.textAlign = 'left';
+    const lines = acad ? ['Take the', 'full course.'] : ['Listen to the', 'full episode.'];
+    lines.forEach((l, i) => { const k = calm((t - i * 0.15) / 0.7); g.save(); g.globalAlpha = k; g.translate(0, (1 - k) * 24); g.fillStyle = i ? M.accD : '#ffffff'; g.font = '900 128px Montserrat'; g.fillText(l, 60, 420 + i * 140); g.restore(); });
+    // the series or course title, big at last
+    const title = (st.series || (acad ? 'Charis Folks Academy' : 'The Charis Folks Podcast')).toUpperCase(), k2 = calm((t - 0.35) / 0.7);
+    g.save(); g.globalAlpha *= k2; g.translate(60, 720 + (1 - k2) * 20); const f = fitFont(g, title, 'Montserrat', 900, W - 120, 2, 96, 54); g.fillStyle = '#ffffff'; g.font = `900 ${f.size}px Montserrat`; f.lines.forEach((l, i) => g.fillText(l, 0, f.size * 0.9 + i * f.size * 1.05)); g.restore();
+    if (st.series) { g.globalAlpha = a * .8; g.font = `700 26px ${MONO}`; g.fillStyle = '#ffffff'; g.fillText(cta.label, 60, 720 + 2 * 100 + 60); g.globalAlpha = a; }
+    // address bar that types the website
+    const url = cta.url, n = Math.floor(clamp((t - 0.8) / 1.2, 0, 1) * url.length), by = 1120;
+    shadowed(g, () => { g.fillStyle = '#ffffff'; rr(g, 60, by, W - 120, 130, 65); g.fill(); });
+    const I = iconImg('globe', '#141414'); if (I) g.drawImage(I, 110, by + 37, 56, 56);
+    g.fillStyle = '#141414'; g.font = '800 58px Montserrat'; g.fillText(url.slice(0, n), 190, by + 86);
+    if (Math.floor(t * 2) % 2 === 0 || n < url.length) { const cw = g.measureText(url.slice(0, n)).width; g.fillRect(196 + cw, by + 34, 5, 64); }
+    if (cta.spotify) { const k3 = calm((t - 1.6) / 0.7); if (k3 > 0) { g.save(); g.globalAlpha *= k3; g.translate(W / 2, 1400 + (1 - k3) * 20); spotify(g, -235, -60, 120); g.restore(); } }
+    const L = img(th.logo === 'pod' ? 'podLogo' : 'acadBadge'); if (L) { const k4 = ease((t - 1.9) / 0.5); g.globalAlpha = a * k4; const w = 230; g.drawImage(L, W / 2 - w / 2, cta.spotify ? 1560 : 1340, w, w * L.height / L.width); }
+    g.restore(); grain(g);
+  }
+  // phrases for the upper-left kinetic text
+  function phrases(words, beats) {
+    const out = []; let cur = [];
+    const cuts = new Set(beats.map(b => b.t.toFixed(2)));
+    words.forEach((w, i) => { const prev = words[i - 1]; const beatCut = beats.some(b => prev && prev.s < b.t && w.s >= b.t - 0.05); if (cur.length && (cur.length >= 11 || (prev && w.s - prev.e > 0.6 && cur.length >= 5) || beatCut)) { out.push(cur); cur = []; } cur.push(w); });
+    if (cur.length) out.push(cur);
+    return out.map((ws, i) => ({ words: ws, s: ws[0].s, until: out[i + 1] ? out[i + 1][0].s : ws[ws.length - 1].e + 0.8 }));
+  }
+
+  function frame(g, st, t) {
+    if (st.style === 'motion') return motionFrame(g, st, t);
+    const th = st.theme, cta = CTA[th.group];
+    if (t < st.dur) {
+      background(g, th, t, st.art);
+      header(g, th, cta, th.group, st.people && st.people.map(p => p.name).filter(Boolean));
+      hookTitle(g, th, st.hook, t);
+      if (st.showPeople) speaker(g, th, st, t); else illustration(g, th, st.iconTl, t, st.art);
+      captions(g, th, st.chunks, t);
+      bars(g, th, st.env, t, st.dur);
+    } else endCard(g, th, cta, th.group, t - st.dur, st.art);
+  }
+
+  /* ---------------- clip state, preview and recording ---------------- */
+  const END = 4.5;
+  function build(opts) {
+    // opts: {x, sr, start, end, words, iconTl, hook, themeKey, art, artPalette}
+    const a = Math.floor(opts.start * opts.sr), b = Math.floor(opts.end * opts.sr), clip = opts.x.slice(a, b);
+    const fade = Math.floor(0.12 * opts.sr); for (let i = 0; i < fade && i < clip.length; i++) { clip[i] *= i / fade; clip[clip.length - 1 - i] *= i / fade; }
+    const hop = Math.floor(opts.sr / 50), env = new Float32Array(Math.ceil(clip.length / hop)); let mx = 1e-6;
+    for (let k = 0; k < env.length; k++) { let s = 0; for (let i = k * hop; i < Math.min(clip.length, (k + 1) * hop); i++) s += clip[i] * clip[i]; env[k] = Math.sqrt(s / hop); mx = Math.max(mx, env[k]); }
+    const raw = Float32Array.from(env);
+    for (let k = 0; k < env.length; k++) env[k] = Math.pow(env[k] / mx, 0.7);
+    const words = opts.words.filter(w => w.s >= opts.start - 0.05 && w.s < opts.end && !FILLER.has(w.w)).map(w => ({ ...w, s: w.s - opts.start, e: Math.min(w.e, opts.end) - opts.start }));
+    let theme = { ...THEMES[opts.themeKey] };
+    if (opts.matchArt && opts.art) { const p = opts.artPalette; theme = { ...theme, art: true, ink: '#ffffff', cap: '#ffffff', disc: p.accent, accent: p.accent, hiBg: p.accent, hi: '#ffffff', bar: p.accent, icon: '#ffffff' }; }
+    const people = opts.people || [], showPeople = opts.showPeople !== false && (people.some(p => p.photo) || people.length > 1);
+    const audio = opts.music && opts.music.x ? mixMusic(clip, opts.sr, raw, opts.music.x, opts.music.level || 'medium') : clip;
+    let motion = {};
+    if (opts.style === 'motion') {
+      const plan = opts.plan || { beats: [], big: [] }, beats = [];
+      for (const b of plan.beats) { const bt = Math.max(INTRO, b.t); if (bt < clip.length / opts.sr - 1.5 && (!beats.length || bt - beats[beats.length - 1].t >= 3)) beats.push({ ...b, t: bt }); }
+      const bigSet = new Set();
+      for (const k of plan.big) { let best = null, bd = 0.8; for (const w of words) { const d = Math.abs(w.s - k.t) - (W_(w.w) === W_(k.w) ? 0.5 : 0); if (d < bd) { bd = d; best = w; } } if (best) bigSet.add(best.s.toFixed(2)); }
+      motion = { style: 'motion', M: MOTION[opts.themeKey], beats, bigSet, phrases: phrases(words, beats), intro: true, series: (opts.series || '').trim() };
+    }
+    return { ...motion, clip, audio, sr: opts.sr, dur: clip.length / opts.sr, env, chunks: chunks(words), iconTl: opts.iconTl.map(k => ({ t: Math.max(0, k.t - opts.start), icon: k.icon })), hook: opts.hook, theme, art: opts.art,
+      people, showPeople, spkTl: (opts.spkTl && opts.spkTl.length ? opts.spkTl : [{ t: opts.start, p: 0 }]).map(k => ({ t: Math.max(0, k.t - opts.start), p: k.p })) };
+  }
+  // One shared AudioContext, unlocked on the first tap. iPhone and iPad keep a context created
+  // after an await "suspended", which froze previews and recordings; the shared one avoids that.
+  let sharedAc = null;
+  function audioCtx() {
+    if (!sharedAc || sharedAc.state === 'closed') { sharedAc = new (window.AudioContext || window.webkitAudioContext)(); }
+    if (sharedAc.state !== 'running') sharedAc.resume().catch(() => {});
+    return sharedAc;
+  }
+  function unlockAudio() {
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}   // play even with the iPhone silent switch on
+    try { const ac = audioCtx(), b = ac.createBuffer(1, 1, 22050), s = ac.createBufferSource(); s.buffer = b; s.connect(ac.destination); s.start(0); } catch (e) {}
+  }
+  ['pointerdown', 'touchend', 'keydown'].forEach(t => addEventListener(t, unlockAudio, { capture: true, passive: true }));
+  async function runningCtx() {
+    const ac = audioCtx(); if (ac.state !== 'running') { try { await ac.resume(); } catch (e) {} }
+    if (ac.state !== 'running') throw new Error('Sound is blocked on this device. Tap the button again.');
+    return ac;
+  }
+  async function play(st, canvas, onEnd) {
+    const g = canvas.getContext('2d'), ac = await runningCtx(), buf = ac.createBuffer(1, st.audio.length, st.sr);
+    buf.copyToChannel(st.audio, 0); const src = ac.createBufferSource(); src.buffer = buf; src.connect(ac.destination);
+    const t0 = ac.currentTime + 0.05; src.start(t0); let stop = false;
+    const loop = () => { if (stop) return; const t = ac.currentTime - t0; frame(g, st, Math.max(0, t)); if (t < st.dur + END) requestAnimationFrame(loop); else { src.disconnect(); onEnd && onEnd(); } };
+    requestAnimationFrame(loop);
+    return () => { stop = true; try { src.stop(); } catch (e) {} src.disconnect(); };
+  }
+  function pickMime() {
+    const c = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+    return c.find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
+  }
+  async function record(st, canvas, progress) {
+    const mime = pickMime(); if (!mime) throw new Error('This browser cannot record video. Update the browser (Safari 15+, Chrome 126+) or use a computer.');
+    if (!canvas.captureStream) throw new Error('This browser cannot record video from the preview. Update the browser or use a computer.');
+    const g = canvas.getContext('2d'), ac = await runningCtx();
+    let hidden = false; const onVis = () => { if (document.hidden) hidden = true; }; document.addEventListener('visibilitychange', onVis);
+    const buf = ac.createBuffer(1, st.audio.length, st.sr); buf.copyToChannel(st.audio, 0);
+    const src = ac.createBufferSource(); src.buffer = buf; const dest = ac.createMediaStreamDestination(); src.connect(dest);
+    frame(g, st, 0);
+    const stream = new MediaStream([...canvas.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
+    const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8_000_000, audioBitsPerSecond: 160_000 }), parts = [];
+    rec.ondataavailable = e => e.data.size && parts.push(e.data);
+    const done = new Promise(r => rec.onstop = r);
+    rec.start(500); const t0 = ac.currentTime + 0.1; src.start(t0);
+    await new Promise(res => {
+      const loop = () => { const t = Math.max(0, ac.currentTime - t0); frame(g, st, t); progress(t / (st.dur + END)); if (t < st.dur + END) requestAnimationFrame(loop); else res(); };
+      requestAnimationFrame(loop);
+    });
+    rec.stop(); await done; src.disconnect(); stream.getTracks().forEach(t => t.stop()); document.removeEventListener('visibilitychange', onVis);
+    if (hidden) throw new Error('The app went into the background while recording, so the video would have gaps. Keep the screen on and the app open, then tap Create video again.');
+    return { blob: new Blob(parts, { type: mime.split(';')[0] }), ext: mime.startsWith('video/mp4') ? 'mp4' : 'webm', h264: mime.includes('avc1') };
+  }
+
+  function fromSegs(segs) { return toWords(segs); }
+  // SRT / VTT captions (for example from YouTube Studio): spread each cue's words over its time
+  function fromSubtitles(text) {
+    const segs = [], re = /(\d+:)?(\d{1,2}):(\d{2})[,.](\d{1,3})\s*-->\s*(\d+:)?(\d{1,2}):(\d{2})[,.](\d{1,3})[^\n]*\n([\s\S]*?)(?=\n\s*\n|$)/g;
+    const sec = (h, m, s, ms) => (h ? parseInt(h) : 0) * 3600 + parseInt(m) * 60 + parseInt(s) + parseInt(ms.padEnd(3, '0')) / 1000;
+    let m; const t = text.replace(/\r/g, '');
+    while ((m = re.exec(t))) {
+      const a = sec(m[1], m[2], m[3], m[4]), b = sec(m[5], m[6], m[7], m[8]);
+      const words = m[9].replace(/<[^>]+>/g, '').replace(/\n/g, ' ').trim().split(/\s+/).filter(Boolean);
+      if (!words.length) continue;
+      const chars = words.reduce((x, w) => x + w.length + 1, 0); let acc = 0;
+      segs.push({ start: a, end: b, text: words.join(' '), tokens: words.map(w => ' ' + w), ts: words.map(w => { const v = acc / chars * (b - a); acc += w.length + 1; return v; }) });
+    }
+    return toWords(segs);
+  }
+  return { audioCtx, runningCtx, parseGlossary, applyGlossary, claudeSpell, parseTimes, autoBeats, beatsToText, textToBeats, hostPhoto, voices, voiceAt, BEDS, makeBed, decodeTrack, cropPhoto, lenRange, fromSegs, fromSubtitles, transcribe, heuristicHighlights, claudeHighlights, applyFixes, retime, iconsFor, THEMES, CTA, ICONS, ready, palette, build, frame, play, record, fmt, END, W, H };
+})();

@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>CharisFolks Podcast Polish</title>
+<meta name="claude:search" content="A podcast audio cleanup tool and highlight reel maker. Choose a recording on a phone, tablet or computer; it removes background noise, shortens long pauses, sets podcast loudness and saves an MP3, then turns the best moments into vertical captioned video reels. Works like a simple mastering desk with before and after waveforms.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#06222e">
+<!--PWAHEAD-->
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=Montserrat:wght@600;700;800;900&family=Anton&family=Archivo+Black&family=Space+Mono:wght@400;700&family=DM+Serif+Display:ital@0;1&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday tool for one podcaster, calm and exact
+   IDEA a mastering desk: before strip, after strip, the cut pauses marked like edit marks on tape
+   PICTURE large stacked waveform of the file, before above after, removed pauses in pink
+   COLOUR ice ground, deep ink, hot pink for what was cut
+   TYPE Space Grotesk 500/700 + Inter
+   LAYOUT title and drop zone across the top, file desks stacked full width; phone: everything in one column */
+:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--panel:light-dark(#ffffff,#0b2f3e);--ink:light-dark(#06222e,#e6f5fa);--soft:light-dark(#4b6772,#9dbcc7);--line:light-dark(#b9dbe6,#1d4a5b);--pink:#ff2e7e;--wave:light-dark(#06222e,#bfe6f2);--ghost:light-dark(#9cc2cf,#2f5d6e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(24px,4vw,52px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;letter-spacing:-.02em;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,50px);font-weight:700}
+h2{font-size:28px;font-weight:700;margin-bottom:12px}
+h3{font-size:20px;font-weight:500}
+.top{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:end}
+.lede{color:var(--soft);max-width:60ch;margin:12px 0 0}
+.drop{border:2px dashed var(--ink);border-radius:14px;padding:22px;display:flex;gap:16px;align-items:center;flex-wrap:wrap;background:var(--panel);cursor:pointer}
+.drop.over{border-color:var(--pink);box-shadow:0 0 0 4px color-mix(in srgb,var(--pink) 25%,transparent)}
+.drop b{font-family:"Space Grotesk";font-size:20px;font-weight:500;display:block}
+.drop span{color:var(--soft);font-size:14px}
+.btn{font:600 15px Inter,sans-serif;border:0;border-radius:10px;padding:12px 18px;min-height:44px;background:var(--ink);color:var(--bg);cursor:pointer}
+.btn:hover{filter:brightness(1.15)}.btn:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+.btn.pink{background:var(--pink);color:#fff}
+.btn.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--ink)}
+.btn:disabled{opacity:.45;cursor:default}
+.bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:18px}
+.desk{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:clamp(16px,2.5vw,26px);margin-top:20px}
+.deskhead{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:baseline}
+.meta{color:var(--soft);font-size:14px}
+.grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:24px;margin-top:16px}
+.fig{position:relative;height:190px;border-radius:10px;background:color-mix(in srgb,var(--bg) 55%,var(--panel))}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--soft);margin-top:8px}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:6px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:10px;margin:0}
+.facts div{border-top:2px solid var(--ink);padding-top:6px}
+.facts dt{font-size:13px;color:var(--soft)}.facts dd{margin:0;font:500 20px "Space Grotesk";white-space:nowrap}
+.why{font-size:14px;color:var(--soft);margin:10px 0 0;padding-left:18px}
+label.row{display:flex;gap:10px;align-items:center;margin:8px 0;font-size:15px}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--pink)}
+select{font:16px Inter;padding:9px 10px;border-radius:8px;border:1.5px solid var(--ink);background:var(--panel);color:var(--ink);width:100%}
+input[type=range]{width:100%;accent-color:var(--pink)}
+.prog{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:12px}.prog i{display:block;height:100%;width:0;background:var(--pink);transition:width .2s}
+.status{font-size:14px;color:var(--soft);margin-top:6px;min-height:1.4em}
+.players{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-top:16px}
+.players p{margin:0 0 4px;font-size:13px;color:var(--soft)}
+audio{width:100%}
+.err{color:var(--pink);font-weight:600}
+.reel{margin-top:22px;border-top:1px solid var(--line);padding-top:18px}
+.reel h3 small{font:500 14px Inter;color:var(--soft);margin-left:8px}
+.hls{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:12px;margin-top:12px}
+.hl{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--bg);cursor:pointer;text-align:left;font:inherit;color:inherit}
+.hl.on{border-color:var(--pink);box-shadow:0 0 0 3px color-mix(in srgb,var(--pink) 25%,transparent)}
+.hl b{display:block;font:500 18px "Space Grotesk";margin:2px 0 4px}.hl span{font-size:13px;color:var(--soft)}
+.editor{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:22px;margin-top:16px;align-items:start}
+.stage{position:relative;aspect-ratio:9/16;border-radius:14px;overflow:hidden;background:#000}
+.stage canvas,.stage video{position:absolute;inset:0;width:100%;height:100%}
+.ctl{display:grid;gap:10px}
+.ctl label{font-size:13px;color:var(--soft)}
+.ctl input[type=text],.ctl input[type=number],.ctl textarea{font:16px Inter;padding:9px 10px;border-radius:8px;border:1.5px solid var(--ink);background:var(--panel);color:var(--ink);width:100%}
+.ctl textarea{min-height:120px;font-size:15px;line-height:1.45}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+@media(max-width:700px){.editor{grid-template-columns:minmax(0,1fr)}.stage{max-width:300px;margin:0 auto;width:100%}}
+.empty{margin-top:20px;color:var(--soft);font-size:15px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;margin-top:8px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600}
+.notes{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}
+.notes p,.notes li{font-size:15px}
+.grp{border:1.5px solid var(--line);border-radius:12px;padding:10px 14px 14px;margin:0}.grp legend{font-weight:700;padding:0 6px}
+.prow{display:flex;gap:10px;align-items:center;margin-top:8px}.prow .ph{width:56px;height:56px;border-radius:50%;flex:none;border:1.5px dashed var(--ink);display:grid;place-items:center;cursor:pointer;overflow:hidden;font-size:12px;text-align:center;line-height:1.1}.prow .ph img{width:100%;height:100%;object-fit:cover}
+.prow input[type=text]{flex:1;min-width:0}.prow .x{min-height:44px;padding:8px 12px}
+.vrow,.trow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}.vrow select,.trow select{width:auto;flex:1;min-width:120px}.trow span{flex:2;min-width:150px;font-size:14px;color:var(--soft)}
+.guess{background:color-mix(in srgb,var(--pink) 16%,transparent);border-radius:4px;padding:0 4px}
+@media(max-width:820px){.top,.grid,.notes{grid-template-columns:minmax(0,1fr)}}
+/* touch: bigger targets, no hover-only cues, no double-tap zoom delay */
+html{-webkit-text-size-adjust:100%;touch-action:manipulation}
+@media(pointer:coarse){label.row{min-height:44px;margin:4px 0}input[type=checkbox]{width:24px;height:24px}input[type=range]{height:44px}.hl{min-height:64px}.drop{padding:18px}.btn:hover{filter:none}select{min-height:44px}}
+@media(max-width:600px){.band{padding-block:20px}.bar .btn{flex:1 1 auto}.drop svg{width:44px;height:44px}.facts dd{font-size:18px}.stage{max-width:min(300px,80vw)}}
+.mnote{font-size:14px;color:var(--soft);margin:8px 0 0}
+#offl:not([hidden]){display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}#offs{flex:1 1 16em}
+#upd{position:fixed;left:50%;transform:translateX(-50%);bottom:max(16px,env(safe-area-inset-bottom,0px));z-index:9;box-shadow:0 6px 24px rgba(0,0,0,.25)}
+@media(max-width:600px){.players{grid-template-columns:minmax(0,1fr)}table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);font-weight:600;flex:0 0 7em}}
+</style>
+
+<section class="band"><div class="wrap">
+  <div class="top">
+    <div>
+      <h1>CharisFolks Podcast Polish</h1>
+      <p class="lede">Drop in a recording. The app listens to it, picks the best sound preset, removes background noise, shortens long silences and sets podcast loudness (−16 LUFS). Your audio never leaves this device. Works on phones, tablets and computers.</p>
+    </div>
+    <label class="drop" id="drop" for="pick">
+      <svg width="54" height="54" viewBox="0 0 54 54" aria-hidden="true"><rect x="1" y="1" width="52" height="52" rx="12" fill="var(--pink)"/><path d="M12 27h3M18 20v14M24 14v26M30 19v16M36 23v8M42 26v2" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>
+      <div><b class="dz-t">Drop audio files here, or click to choose</b><span>MP3, WAV, M4A, voice memos. Several files at once is fine.</span></div>
+      <input id="pick" type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac" multiple hidden>
+    </label>
+  </div>
+  <div class="bar"><button class="btn pink" id="all" disabled>Polish all files</button><span class="meta" id="libnote"></span></div>
+  <p class="mnote" id="offl" hidden><button class="btn ghost" id="offb">Get reels ready for offline use</button> <span id="offs">Downloads the speech and voice models once (about 140 MB), so reels can be made without internet.</span></p>
+  <div id="desks"><p class="empty" id="empty">No files yet. Your files will appear here, each with its own before-and-after view.</p></div>
+</div></section>
+
+<section class="band" style="background:var(--panel)"><div class="wrap">
+  <h2>How the presets were chosen</h2>
+  <div class="notes">
+    <div>
+      <p>The settings follow the published delivery standards that top podcasts are mixed to, and the way the leading Christian shows hosted by men are recorded: solo studio teaching, live preaching in church, and conversations.</p>
+      <ul>
+        <li><b>Loudness −16 LUFS, peaks no higher than −1 dBTP.</b> Apple asks for this and most of the industry follows it; Spotify and YouTube play at about −14 and turn louder files down.</li>
+        <li><b>Low cut 80–120 Hz.</b> Removes rumble, air-con and mic handling without thinning a male voice.</li>
+        <li><b>Automatic tone balance.</b> The app compares your voice with the average spectrum of male speech and gently corrects it, for example cutting boxiness around 400 Hz. Presets then add their own clarity.</li>
+        <li><b>De-essing that follows your voice.</b> The app measures how sharp your S and T sounds are and tames them by up to 10 dB, which is what makes a bright condenser mic sound crisp instead of hissy.</li>
+        <li><b>Gentle compression (2.5:1 to 4:1) and a slow leveler for sermons</b>, so a whisper and a shout from the pulpit are both easy to hear in a car.</li>
+        <li><b>Pauses:</b> silences longer than the limit are shortened, not removed, so a deliberate pause still breathes. Sermons keep longer pauses on purpose.</li>
+      </ul>
+      <p class="meta">The Home studio USB mic preset was tuned on a real CharisFolks recording made with a Blue Yeti. <span class="guess">Highlighted</span> values in the other presets are still starting guesses.</p>
+    </div>
+    <div class="scroll"><table class="stack"><thead><tr><th>Preset</th><th>Sounds like</th><th>Noise cut</th><th>Pause limit</th></tr></thead><tbody id="ptable"></tbody></table></div>
+  </div>
+</div></section>
+
+<script>
+/*ENGINE*/
+</script>
+<script>
+/*REEL*/
+</script>
+<script>
+{
+const E = PodEngine, $ = s => document.querySelector(s), files = [];
+const fmt = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let downloads = null, sampler = null;
+(async () => { try { sampler = await window.claude?.use?.('sample'); } catch (e) { sampler = null; } })();
+(async () => { try { downloads = await window.claude?.use?.('downloads'); } catch (e) { downloads = null; } })();
+// ---- phones and tablets ----
+const STANDALONE = !!window.CF_STANDALONE;                       // the installable home-screen build
+const UA = navigator.userAgent, TOUCH = matchMedia('(pointer:coarse)').matches;
+const MOBILE = /iPhone|iPad|iPod|Android/i.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
+const PHONE = MOBILE && Math.min(screen.width, screen.height) < 600;
+// Phones and tablets work at 32 kHz: same sound for speech (and for M4A/AAC files, which stop at 16 kHz anyway), about 30% less memory.
+const WORK_SR = MOBILE ? 32000 : 44100;
+if (TOUCH) { $('.dz-t').textContent = 'Tap to choose audio files'; }
+// Keep the screen on during long jobs (a locked phone pauses the work)
+let wl = null, wlN = 0;
+async function awake(on) {
+  wlN = Math.max(0, wlN + (on ? 1 : -1));
+  try { if (wlN && !wl && navigator.wakeLock) { wl = await navigator.wakeLock.request('screen'); wl.addEventListener('release', () => { wl = null; }); } else if (!wlN && wl) { await wl.release(); wl = null; } } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && wlN && !wl) { wlN--; awake(true); } });
+// Save a finished file: Claude's save dialog when the page runs inside Claude; otherwise the share sheet on phones
+// (Save to Files, Save Video, AirDrop, WhatsApp) or a normal download.
+async function saveFile(name, blob) {
+  if (downloads) { try { await downloads.save({ filename: name, data: blob }); return 'Saved as ' + name; } catch (e) { if (e?.code === 'declined') return ''; if (!STANDALONE) throw e; } }
+  if (!STANDALONE) throw Object.assign(new Error('nosave'), { code: 'unavailable' });
+  const file = new File([blob], name, { type: blob.type });
+  if (MOBILE && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: name }); return 'Shared ' + name; } catch (e) { if (e.name === 'AbortError') return ''; }
+  }
+  const u = URL.createObjectURL(blob), l = document.createElement('a'); l.href = u; l.download = name; document.body.appendChild(l); l.click(); l.remove();
+  setTimeout(() => URL.revokeObjectURL(u), 60000); return 'Saved as ' + name + ' (look in Downloads).';
+}
+const NOSAVE = 'Saving is not available in this view. Open the app page on claude.ai (phone, tablet or computer), or use the home-screen version.';
+
+$('#ptable').innerHTML = Object.values(E.PRESETS).map(p => `<tr><td data-l="Preset"><b>${esc(p.name)}</b></td><td data-l="Sounds like">${esc(p.like)}</td><td data-l="Noise cut"><span class="guess">${p.nr} dB</span><br><span class="meta">auto-adjusted</span></td><td data-l="Pause limit"><span class="guess">${p.maxPause} s</span></td></tr>`).join('');
+
+const drop = $('#drop');
+['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => addFiles(e.dataTransfer.files));
+$('#pick').addEventListener('change', e => { addFiles(e.target.files); e.target.value = ''; });
+$('#all').addEventListener('click', async () => { $('#all').disabled = true; for (const f of files) if (!f.done && f.x) await polish(f); $('#all').disabled = false; });
+
+// ---- long recordings: read and polish in pieces, so a 1 GB+ WAV fits in memory ----
+const tick = () => new Promise(r => setTimeout(r, 0));
+const LONG_MIN = PHONE ? 12 : MOBILE ? 25 : 40;                  // above this, work in pieces
+const CAP = { wav: PHONE ? 60 : MOBILE ? 120 : 180, other: PHONE ? 40 : MOBILE ? 75 : 120 };   // minutes this device can hold
+const DEV = PHONE ? 'phone' : MOBILE ? 'tablet' : 'computer';
+class PCM { constructor(d) { this.d = d; this.length = d.length; } slice(a, b) { const s = this.d.subarray(a, b), o = new Float32Array(s.length); for (let i = 0; i < s.length; i++) o[i] = s[i] / 32768; return o; } }
+const toF32 = (d, a, b) => new PCM(d).slice(a, b);
+function f32ToI16(src, dst, off) { for (let i = 0; i < src.length; i++) { const v = src[i] * 32768; dst[off + i] = v >= 32767 ? 32767 : v <= -32768 ? -32768 : Math.round(v); } }
+async function wavInfo(file) {
+  const h = new DataView(await file.slice(0, Math.min(file.size, 1 << 20)).arrayBuffer());
+  const tag = o => String.fromCharCode(h.getUint8(o), h.getUint8(o + 1), h.getUint8(o + 2), h.getUint8(o + 3));
+  if (h.byteLength < 12 || (tag(0) !== 'RIFF' && tag(0) !== 'RF64') || tag(8) !== 'WAVE') return null;
+  let o = 12, fmt = null;
+  while (o + 8 <= h.byteLength) {
+    const id = tag(o), sz = h.getUint32(o + 4, true);
+    if (id === 'fmt ') { let code = h.getUint16(o + 8, true); if (code === 0xFFFE && sz >= 40) code = h.getUint16(o + 32, true); fmt = { code, ch: h.getUint16(o + 10, true), sr: h.getUint32(o + 12, true), align: h.getUint16(o + 20, true), bits: h.getUint16(o + 22, true) }; }
+    if (id === 'data') {
+      if (!fmt || !(fmt.code === 1 && [8, 16, 24, 32].includes(fmt.bits) || fmt.code === 3 && [32, 64].includes(fmt.bits)) || !fmt.ch || !fmt.align) return null;
+      const size = sz === 0xFFFFFFFF || o + 8 + sz > file.size ? file.size - o - 8 : sz;
+      return { ...fmt, start: o + 8, frames: Math.floor(size / fmt.align), duration: size / fmt.align / fmt.sr };
+    }
+    o += 8 + sz + (sz & 1);
+  }
+  return null;
+}
+function wavMono(buf, info, n) {
+  const { ch, bits, code, align } = info, out = new Float32Array(n);
+  if (code === 1 && bits === 16) { const v = new Int16Array(buf, 0, n * ch); for (let i = 0; i < n; i++) { let s = 0; for (let c = 0; c < ch; c++) s += v[i * ch + c]; out[i] = s / ch / 32768; } return out; }
+  const dv = new DataView(buf), bps = bits / 8;
+  for (let i = 0; i < n; i++) {
+    let s = 0;
+    for (let c = 0, p = i * align; c < ch; c++, p += bps) s += code === 3 ? (bits === 64 ? dv.getFloat64(p, true) : dv.getFloat32(p, true)) : bits === 24 ? (dv.getUint8(p) | dv.getUint8(p + 1) << 8 | dv.getInt8(p + 2) << 16) / 8388608 : bits === 32 ? dv.getInt32(p, true) / 2147483648 : (dv.getUint8(p) - 128) / 128;
+    out[i] = s / ch;
+  }
+  return out;
+}
+async function resample(x, from, to) {
+  if (from === to) return x;
+  const ctx = new OfflineAudioContext(1, Math.max(1, Math.round(x.length * to / from)), to), b = ctx.createBuffer(1, x.length, from);
+  b.copyToChannel(x, 0); const s = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination); s.start();
+  return (await ctx.startRendering()).getChannelData(0);
+}
+async function readWavLong(file, info, sr, prog) {
+  const r = sr / info.sr, B = info.sr * 20, P = r === 1 ? 0 : Math.round(info.sr * 0.05), N = info.frames, out = new Int16Array(Math.ceil(N * r) + 16); let w = 0;
+  for (let a = 0; a < N; a += B) {
+    const s0 = Math.max(0, a - P), s1 = Math.min(N, a + B + P);
+    let x = wavMono(await file.slice(info.start + s0 * info.align, info.start + s1 * info.align).arrayBuffer(), info, s1 - s0);
+    if (r !== 1) x = await resample(x, info.sr, sr);
+    const o0 = Math.round((a - s0) * r), end = Math.round(Math.min(N, a + B) * r), seg = x.subarray(o0, Math.min(x.length, o0 + end - w));
+    f32ToI16(seg, out, w); w += seg.length; prog(Math.min(1, (a + B) / N));
+  }
+  return out.subarray(0, w);
+}
+async function decodeLong(file, sr, prog) {
+  const ab = await new OfflineAudioContext(1, sr, sr).decodeAudioData(await file.arrayBuffer());
+  const n = ab.length, C = ab.numberOfChannels, ch = Array.from({ length: C }, (_, c) => ab.getChannelData(c)), out = new Int16Array(n);
+  for (let i0 = 0; i0 < n; i0 += 1 << 20) {
+    const i1 = Math.min(n, i0 + (1 << 20));
+    for (let i = i0; i < i1; i++) { let s = 0; for (let c = 0; c < C; c++) s += ch[c][i]; const v = s / C * 32768; out[i] = v >= 32767 ? 32767 : v <= -32768 ? -32768 : Math.round(v); }
+    prog(i1 / n); await tick();
+  }
+  return out;
+}
+function mediaDuration(file) {
+  return new Promise(res => {
+    const a = document.createElement('audio'), u = URL.createObjectURL(file); let done = false;
+    const end = d => { if (done) return; done = true; URL.revokeObjectURL(u); a.removeAttribute('src'); res(d); };
+    a.preload = 'metadata'; a.onloadedmetadata = () => end(isFinite(a.duration) ? a.duration : 0); a.onerror = () => end(0); setTimeout(() => end(0), 6000); a.src = u;
+  });
+}
+function excerpt(d, sr) {   // twelve 30 s samples spread over the file, for choosing the preset
+  const piece = 30 * sr, k = Math.min(12, Math.floor(d.length / piece));
+  if (k < 2) return toF32(d, 0, d.length);
+  const out = new Float32Array(k * piece);
+  for (let i = 0; i < k; i++) { const a = Math.floor((d.length - piece) * i / (k - 1)); out.set(toF32(d, a, a + piece), i * piece); }
+  return out;
+}
+function chunkCuts(d, sr, C) {  // piece boundaries in the quietest half second near each nominal cut
+  const cuts = [0], fr = Math.round(sr * 0.02), win = 15 * sr;
+  for (let t = C; t < d.length - C * 0.3; t += C) {
+    const a = Math.max(cuts[cuts.length - 1] + 30 * sr, t - win), b = Math.min(d.length, t + win), F = Math.floor((b - a) / fr);
+    let best = t, bv = Infinity, run = 0; const e = new Float64Array(F);
+    for (let k = 0; k < F; k++) { let s = 0; for (let i = a + k * fr, j = i + fr; i < j; i++) s += d[i] * d[i]; e[k] = s; run += s; if (k >= 25) run -= e[k - 25]; if (k >= 24 && run < bv) { bv = run; best = a + (k - 12) * fr; } }
+    cuts.push(best); t = best;
+  }
+  cuts.push(d.length); return cuts;
+}
+function mp3Encoder(sr) {
+  if (!window.lamejs) return null;
+  const enc = new lamejs.Mp3Encoder(1, sr, 128), parts = [], blk = 1152 * 40, pcm = new Int16Array(blk);
+  return {
+    push(y) { for (let i = 0; i < y.length; i += blk) { const n = Math.min(blk, y.length - i); for (let j = 0; j < n; j++) { const v = y[i + j]; pcm[j] = v >= 1 ? 32767 : v <= -1 ? -32768 : Math.round(v * 32767); } const out = enc.encodeBuffer(n === blk ? pcm : pcm.subarray(0, n)); if (out.length) parts.push(new Uint8Array(out)); } },
+    end() { const out = enc.flush(); if (out.length) parts.push(new Uint8Array(out)); return new Blob(parts, { type: 'audio/mpeg' }); }
+  };
+}
+async function loadLong(f, info, dur) {
+  const bar = f.el.querySelector('.prog i'), meta = f.el.querySelector('.meta'), cap = info ? CAP.wav : CAP.other;
+  if (dur / 60 > cap) {
+    meta.innerHTML = '<span class="err"></span>';
+    meta.firstChild.textContent = `This recording is ${Math.round(dur / 60)} minutes long. On this ${DEV} the app can handle about ${cap} minutes${info ? '' : ' of MP3 or M4A'}` + (info ? '. Split it into parts, or use a computer.' : ` (${CAP.wav} minutes as WAV). Split it into parts, save it as WAV, or use a computer.`);
+    f.el.querySelector('.prog').hidden = true; return;
+  }
+  awake(true);
+  try {
+    const sr = info ? (MOBILE ? 32000 : info.sr === 44100 || info.sr === 48000 ? info.sr : 44100) : WORK_SR;
+    meta.textContent = `Long recording (${fmt(dur)}), reading it in pieces…`;
+    const d = info ? await readWavLong(f.file, info, sr, p => bar.style.width = (5 + p * 80).toFixed(1) + '%') : await decodeLong(f.file, sr, p => bar.style.width = (40 + p * 45).toFixed(1) + '%');
+    f.x = d; f.sr = sr; f.long = true; meta.textContent = 'Listening to the recording…'; await tick();
+    f.a = E.analyze(excerpt(d, sr), sr);
+    const blocks = []; for (let a = 0; a < d.length; a += sr * 300) { blocks.push(E.loudnessBlocks(toF32(d, a, Math.min(d.length, a + sr * 300)), sr)); await tick(); }
+    f.a.lufs = E.loudnessOf(blocks); f.a.duration = d.length / sr;
+    f.pz = pauses(f); f.a.longPauses = f.pz.length; f.a.longPauseSec = f.pz.reduce((s, [a, b]) => s + b - a, 0);
+    f.key = f.a.preset; render(f); $('#all').disabled = false;
+    const p = document.createElement('p'); p.className = 'mnote'; p.textContent = `Long recording: the app polishes it in parts of a few minutes each, cut in quiet moments, then sets the loudness over the whole file.`; f.el.querySelector('.status').before(p);
+  } finally { awake(false); }
+}
+async function polishLong(f, opts, report) {
+  const d = f.x, sr = f.sr, cuts = chunkCuts(d, sr, sr * (MOBILE ? 180 : 300)), P = cuts.length - 1;
+  const y = new Int16Array(d.length), parts = [], blocks = []; let w = 0, pausesCut = 0, secondsCut = 0;
+  for (let i = 0; i < P; i++) {
+    const r = await E.process(toF32(d, cuts[i], cuts[i + 1]), sr, { ...opts, noLoudness: true }, (m, p) => report(`${m} (part ${i + 1} of ${P})`, (i + p) / P * 0.8));
+    pausesCut += r.stats.pausesCut || 0; secondsCut += r.stats.secondsCut || 0; blocks.push(E.loudnessBlocks(r.y, sr));
+    let pk = 0; for (let j = 0; j < r.y.length; j++) { const v = Math.abs(r.y[j]); if (v > pk) pk = v; }
+    const sc = pk > 0.999 ? 0.999 / pk : 1; if (sc !== 1) for (let j = 0; j < r.y.length; j++) r.y[j] *= sc;
+    f32ToI16(r.y, y, w); parts.push({ a: w, n: r.y.length, sc }); w += r.y.length;
+  }
+  const g = E.fromDb(E.TARGET_LUFS - E.loudnessOf(blocks)), enc = mp3Encoder(sr), after = []; let tpMax = -99;
+  for (let i = 0; i < P; i++) {
+    const { a, n, sc } = parts[i], pre = toF32(y, a, a + n), k = g / sc; for (let j = 0; j < n; j++) pre[j] *= k;
+    let ceil = E.TARGET_TP - 1.0, out = null, tp = 0;
+    for (let pass = 0; pass < 3; pass++) { out = Float32Array.from(pre); E.limit(out, sr, ceil); tp = E.truePeak(out); if (tp <= E.TARGET_TP - 0.05) break; ceil -= tp - E.TARGET_TP + 0.2; }
+    if (tp > E.TARGET_TP) { const gg = E.fromDb(E.TARGET_TP - 0.1 - tp); for (let j = 0; j < n; j++) out[j] *= gg; tp = E.truePeak(out); }
+    after.push(E.loudnessBlocks(out, sr)); tpMax = Math.max(tpMax, tp); f32ToI16(out, y, a); if (enc) enc.push(out);
+    report(enc ? 'Setting podcast loudness and making the MP3' : 'Setting podcast loudness', 0.8 + 0.2 * (i + 1) / P); await tick();
+  }
+  return { y: y.subarray(0, w), mp3: enc ? enc.end() : null, stats: { before: { lufs: f.a.lufs, dur: d.length / sr }, after: { lufs: E.loudnessOf(after), tp: tpMax, dur: w / sr }, pausesCut, secondsCut } };
+}
+
+async function decode(file) {
+  const buf = await file.arrayBuffer();
+  const ctx = new OfflineAudioContext(1, WORK_SR, WORK_SR);
+  const ab = await ctx.decodeAudioData(buf);
+  const n = ab.length, C = ab.numberOfChannels;
+  if (C === 1) return { x: ab.getChannelData(0), sr: ab.sampleRate };
+  const x = new Float32Array(n);
+  for (let c = 0; c < C; c++) { const d = ab.getChannelData(c); for (let i = 0; i < n; i++) x[i] += d[i] / C; }
+  return { x, sr: ab.sampleRate };
+}
+
+function addFiles(list) {
+  for (const file of list) {
+    const f = { id: 'f' + Math.random().toString(36).slice(2, 8), file, x: null };
+    files.push(f); $('#empty').hidden = true;
+    const el = document.createElement('div'); el.className = 'desk'; el.id = f.id; f.el = el;
+    el.innerHTML = `<div class="deskhead"><h3></h3><span class="meta">Listening to the recording…</span></div><div class="prog"><i style="width:15%"></i></div>`;
+    el.querySelector('h3').textContent = file.name;
+    $('#desks').appendChild(el);
+    load(f);
+  }
+}
+
+async function load(f) {
+  try {
+    const info = await wavInfo(f.file).catch(() => null);
+    const dur = info ? info.duration : (await mediaDuration(f.file)) || f.file.size / 16000;
+    if (dur / 60 > LONG_MIN) return await loadLong(f, info, dur);
+    const { x, sr } = await decode(f.file); f.x = x; f.sr = sr;
+    await new Promise(r => setTimeout(r, 30));
+    f.a = E.analyze(x, sr); f.key = f.a.preset;
+    render(f); $('#all').disabled = false;
+    const mins = x.length / sr / 60, lim = PHONE ? 35 : 75;
+    if (MOBILE && mins > lim) { const p = document.createElement('p'); p.className = 'mnote'; p.textContent = `This recording is ${Math.round(mins)} minutes long. On a ${PHONE ? 'phone' : 'tablet'} files over about ${lim} minutes can run out of memory and reload the page. If that happens, split it in two or use a computer.`; f.el.querySelector('.status').before(p); }
+  } catch (e) {
+    console.error(e); f.el.querySelector('.meta').innerHTML = `<span class="err">This file could not be opened. Try saving it as MP3 or WAV. If it is very long, split it into parts.</span>`;
+    f.el.querySelector('.prog').hidden = true;
+  }
+}
+
+function settingsFor(f) { return f.key === f.a.preset ? f.a.settings : (() => { const p = JSON.parse(JSON.stringify(E.PRESETS[f.key])); p.nr = Math.max(p.nr, f.a.settings.nr); return p; })(); }
+
+function render(f) {
+  const a = f.a, s = settingsFor(f);
+  const noiseWord = a.snr > 40 ? 'Very low' : a.snr > 30 ? 'Low' : a.snr > 22 ? 'Noticeable' : 'Heavy';
+  f.el.innerHTML = `
+  <div class="deskhead"><h3></h3><span class="meta">${fmt(a.duration)} long · ${a.lufs.toFixed(1)} LUFS now${a.clipped > 1e-4 ? ' · <span class="err">some distortion (clipping) found</span>' : ''}</span></div>
+  <div class="grid">
+    <div>
+      <div class="fig"><canvas></canvas></div>
+      <div class="legend"><span><i class="sw" style="background:var(--ghost)"></i>Original</span><span><i class="sw" style="background:var(--wave)"></i>Polished</span><span><i class="sw" style="background:var(--pink)"></i>Long pauses</span></div>
+      <dl class="facts" style="margin-top:14px">
+        <div><dt>Background noise</dt><dd>${noiseWord}</dd></div>
+        <div><dt>Long pauses (over 1 s)</dt><dd>${a.longPauses}</dd></div>
+        <div><dt>Silence in them</dt><dd>${fmt(a.longPauseSec)}</dd></div>
+        <div><dt>Volume swings</dt><dd>${a.swing > 9 ? 'Big' : a.swing > 5 ? 'Some' : 'Steady'}</dd></div>
+      </dl>
+    </div>
+    <div>
+      <label for="${f.id}-p" class="meta">Sound preset (auto-picked: <b>${esc(E.PRESETS[a.preset].name)}</b>)</label>
+      <select id="${f.id}-p">${Object.entries(E.PRESETS).map(([k, p]) => `<option value="${k}"${k === f.key ? ' selected' : ''}>${esc(p.name)}${k === a.preset ? ' (recommended)' : ''}</option>`).join('')}</select>
+      <ul class="why">${f.key === a.preset ? a.why.map(w => `<li>${esc(w)}</li>`).join('') : `<li>${esc(E.PRESETS[f.key].like)}</li>`}</ul>
+      <label class="row"><input type="checkbox" id="${f.id}-n" checked> Remove background noise (${s.nr} dB)</label>
+      <label class="row"><input type="checkbox" id="${f.id}-e" checked> Enhance voice (EQ, compression, de-ess)</label>
+      <label class="row"><input type="checkbox" id="${f.id}-t" checked> Shorten pauses longer than <b id="${f.id}-mv">${s.maxPause.toFixed(1)} s</b></label>
+      <input type="range" id="${f.id}-m" min="0.5" max="4" step="0.1" value="${s.maxPause}" aria-label="Longest pause to keep, in seconds">
+      <div class="bar" style="margin-top:12px"><button class="btn pink" id="${f.id}-go">Polish this file</button><button class="btn ghost" id="${f.id}-sv" hidden>Save MP3</button></div>
+      <div class="prog" hidden><i></i></div><div class="status" aria-live="polite"></div>
+    </div>
+  </div>
+  <div class="players" hidden><div><p>Before</p><audio controls preload="none"></audio></div><div><p>After</p><audio controls preload="none"></audio></div></div>
+  <div class="reel"></div>`;
+  f.el.querySelector('h3').textContent = f.file.name;
+  const q = id => f.el.querySelector('#' + f.id + id);
+  q('-p').addEventListener('change', e => { f.key = e.target.value; f.done = false; render(f); });
+  q('-m').addEventListener('input', e => { q('-mv').textContent = (+e.target.value).toFixed(1) + ' s'; });
+  q('-go').addEventListener('click', () => polish(f));
+  q('-sv').addEventListener('click', () => save(f));
+  const cv = f.el.querySelector('canvas'); f.ro = new ResizeObserver(() => draw(f)); f.ro.observe(cv);
+  reelPanel(f);
+}
+
+function envelope(x, cols) {
+  const out = new Float32Array(cols), step = x.length / cols;
+  for (let c = 0; c < cols; c++) { let m = 0; const a = Math.floor(c * step), b = Math.floor((c + 1) * step); for (let i = a; i < b; i += 4) { const v = Math.abs(x[i]); if (v > m) m = v; } out[c] = m; }
+  return out;
+}
+function draw(f) {
+  const cv = f.el.querySelector('canvas'); if (!cv) return;
+  const W = cv.clientWidth, H = cv.clientHeight, dpr = devicePixelRatio || 1; cv.width = W * dpr; cv.height = H * dpr;
+  const g = cv.getContext('2d'); g.scale(dpr, dpr);
+  const cs = getComputedStyle(f.el), col = n => cs.getPropertyValue(n).trim();
+  const tmp = document.createElement('i'); f.el.appendChild(tmp);
+  const res = n => { tmp.style.color = `var(${n})`; return getComputedStyle(tmp).color; };
+  const ghost = res('--ghost'), wave = res('--wave'), pink = res('--pink'), soft = res('--soft'), res2 = res('--panel'); tmp.remove();
+  const total = f.a.duration, rowH = f.y ? (H - 30) / 2 : H - 20;
+  const rows = [[f.x, 8, ghost, 'Before']]; if (f.y) rows.push([f.y, 22 + rowH, wave, 'After']);
+  g.font = '13px Inter, sans-serif';
+  f.env ||= new Map();
+  const envs = rows.map(([sig]) => { const c = Math.max(1, Math.floor(W * (sig.length / f.sr) / total / 2)), key = (sig === f.x ? 'x' : 'y') + c; if (!f.env.has(key)) f.env.set(key, envelope(sig, c)); return f.env.get(key); });
+  let peak = 0; for (const e of envs) for (const v of e) peak = Math.max(peak, v); peak = peak || 1;
+  g.lineJoin = 'round';
+  rows.forEach(([sig, top, color, name], r) => {
+    const env = envs[r], cols = env.length;
+    const mid = top + rowH / 2;
+    if (sig === f.x) { // mark long pauses
+      g.fillStyle = pink; g.globalAlpha = .28;
+      for (const [a, b] of (f.pz || [])) g.fillRect(a / total * W, top, (b - a) / total * W, rowH);
+      g.globalAlpha = 1;
+    }
+    g.fillStyle = color;
+    for (let c = 0; c < cols; c++) { const h = Math.max(1, env[c] / peak * rowH * .48); g.fillRect(c * 2, mid - h, 1.4, h * 2); }
+    const lab = name + ' · ' + fmt(sig.length / f.sr), tw = g.measureText(lab).width;
+    g.fillStyle = res2; g.fillRect(4, top, tw + 10, 19); g.fillStyle = soft; g.fillText(lab, 9, top + 14);
+  });
+}
+function pauses(f) { // long pauses on the original, for the picture
+  const n = Math.round(f.sr * 0.02), F = Math.floor(f.x.length / n), lv = new Float32Array(F);
+  const k = f.x instanceof Int16Array ? 1 / 1073741824 : 1;
+  for (let i = 0; i < F; i++) { let s = 0; for (let j = i * n; j < (i + 1) * n; j++) s += f.x[j] * f.x[j]; lv[i] = 10 * Math.log10(s * k / n + 1e-20); }
+  const gate = f.a.noise + Math.max(8, Math.min(14, f.a.snr / 2)), out = []; let st = -1;
+  for (let i = 0; i <= F; i++) { const q = i < F && lv[i] < gate; if (q && st < 0) st = i; if (!q && st >= 0) { if ((i - st) * 0.02 > 1) out.push([st * 0.02, i * 0.02]); st = -1; } }
+  return out;
+}
+
+async function polish(f) {
+  const q = id => f.el.querySelector('#' + f.id + id), prog = f.el.querySelector('.prog'), bar = prog.querySelector('i'), st = f.el.querySelector('.status');
+  q('-go').disabled = true; prog.hidden = false; st.textContent = 'Starting…';
+  const s = settingsFor(f); awake(true);
+  try {
+    const o = { settings: s, denoise: q('-n').checked, enhance: q('-e').checked, trim: q('-t').checked, maxPause: +q('-m').value };
+    let r;
+    if (f.long) {
+      f.y = null; f.env = null;
+      r = await polishLong(f, o, (msg, p) => { bar.style.width = (p * 100).toFixed(1) + '%'; st.textContent = msg + '…'; });
+      f.y = r.y; f.mp3 = r.mp3; draw(f);
+    } else {
+      r = await E.process(f.x, f.sr, o, (msg, p) => { bar.style.width = (p * 85).toFixed(1) + '%'; st.textContent = msg + '…'; });
+      f.y = r.y; f.pz = pauses(f); f.env = null; draw(f);
+      st.textContent = 'Making the MP3…';
+      f.mp3 = await encodeMp3(r.y, f.sr, p => { bar.style.width = (85 + p * 15).toFixed(1) + '%'; });
+    }
+    bar.style.width = '100%';
+    const S = r.stats;
+    st.innerHTML = `Done. ${fmt(S.before.dur)} → <b>${fmt(S.after.dur)}</b>${S.pausesCut ? ` (${S.pausesCut} long pauses shortened, ${fmt(S.secondsCut)} saved)` : ''}. Loudness ${S.after.lufs.toFixed(1)} LUFS, peak ${S.after.tp.toFixed(1)} dBTP.`;
+    const [a1, a2] = f.el.querySelectorAll('audio'); f.el.querySelector('.players').hidden = false;
+    if (!a1.src) a1.src = URL.createObjectURL(f.file);
+    if (a2.src) URL.revokeObjectURL(a2.src);
+    a2.src = URL.createObjectURL(f.mp3 || (f.long ? new Blob([]) : wavBlob(r.y, f.sr)));
+    if (f.mp3) q('-sv').hidden = false;
+    else st.innerHTML += ' <span class="err">The MP3 maker did not load, so the file cannot be saved. Check your internet connection and reload the page.</span>';
+    f.done = true;
+  } catch (e) { st.innerHTML = `<span class="err">Something went wrong while processing. If the file is very long (over ${MOBILE ? (PHONE ? 35 : 75) : 90} minutes), try splitting it.</span>`; console.error(e); }
+  awake(false); q('-go').disabled = false; q('-go').textContent = 'Polish again';
+}
+
+function wavBlob(y, sr) {
+  const b = new DataView(new ArrayBuffer(44 + y.length * 2)), w = (o, t) => { for (let i = 0; i < t.length; i++) b.setUint8(o + i, t.charCodeAt(i)); };
+  w(0, 'RIFF'); b.setUint32(4, 36 + y.length * 2, true); w(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true);
+  b.setUint32(24, sr, true); b.setUint32(28, sr * 2, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); w(36, 'data'); b.setUint32(40, y.length * 2, true);
+  for (let i = 0; i < y.length; i++) b.setInt16(44 + i * 2, Math.max(-32768, Math.min(32767, Math.round(y[i] * 32767))), true);
+  return new Blob([b.buffer], { type: 'audio/wav' });
+}
+async function encodeMp3(y, sr, prog) {
+  if (!window.lamejs) return null;
+  const enc = new lamejs.Mp3Encoder(1, sr, 128), parts = [], blk = 1152 * 40, pcm = new Int16Array(blk);
+  for (let i = 0; i < y.length; i += blk) {
+    const n = Math.min(blk, y.length - i);
+    for (let j = 0; j < n; j++) { const v = y[i + j]; pcm[j] = v >= 1 ? 32767 : v <= -1 ? -32768 : Math.round(v * 32767); }
+    const out = enc.encodeBuffer(n === blk ? pcm : pcm.subarray(0, n)); if (out.length) parts.push(new Uint8Array(out));
+    if ((i / blk) % 25 === 0) { prog(i / y.length); await new Promise(r => setTimeout(r, 0)); }
+  }
+  const end = enc.flush(); if (end.length) parts.push(new Uint8Array(end));
+  return new Blob(parts, { type: 'audio/mpeg' });
+}
+
+/* ---------- highlight reels ---------- */
+const themeOpts = () => ['podcast', 'academy'].map(g => `<optgroup label="${g === 'podcast' ? 'Podcast (Spotify + charisfolks.org)' : 'Bible courses (academy.charisfolks.org)'}">${Object.entries(Reel.THEMES).filter(([, t]) => t.group === g).map(([k, t]) => `<option value="${k}">${esc(t.name)}</option>`).join('')}</optgroup>`).join('');
+function reelPanel(f) {
+  const R = f.el.querySelector('.reel'), id = f.id;
+  R.innerHTML = `<h3>Highlight reels<small>9:16 videos with captions for Instagram, TikTok, Shorts and Spotify clips</small></h3>
+  <p class="meta" style="margin:6px 0 0">The app writes down every word on this device, then Claude picks 3 moments of the length you choose, each with a strong first line. When you post, ask a real question in the caption and pin a comment that names the episode.</p>
+  <div class="bar"><label class="row" style="margin:0;gap:8px">Clip length <select id="${id}-rlen" style="width:auto"><option value="0">Auto (25–55 s)</option><option value="15">About 15 s</option><option value="30">About 30 s</option><option value="45">About 45 s</option><option value="60">About 60 s</option><option value="90">About 90 s</option></select></label>
+  <button class="btn" id="${id}-rk">Find the best moments</button>
+  <label class="btn ghost" for="${id}-rsub">Use a captions file instead</label><input type="file" id="${id}-rsub" accept=".srt,.vtt,.json" hidden></div>
+  <div class="bar" style="margin-top:8px"><label class="row" style="margin:0;gap:8px;flex:1;min-width:260px">Or use my own times <input type="text" id="${id}-rtm" placeholder="11:05-11:40 (one per line or separated by ;)" style="flex:1;min-width:0;font:16px Inter;padding:9px 10px;border-radius:8px;border:1.5px solid var(--ink);background:var(--panel);color:var(--ink)"></label><button class="btn ghost" id="${id}-rtu">Make from these times</button></div>
+  <details style="margin-top:8px"><summary>Always spell these (names and terms)</summary>
+    <p class="meta" style="margin:6px 0">One per line. Write a name the way it should look (CharisFolks), or fix a word the app keeps mishearing: HEARD WRONG => Right.</p>
+    <textarea id="${id}-rgl" style="width:100%;min-height:110px;font:15px ui-monospace,monospace;padding:8px;border-radius:8px;border:1.5px solid var(--ink);background:var(--panel);color:var(--ink)"></textarea></details>
+  <div class="prog" hidden><i></i></div><div class="status" aria-live="polite"></div>
+  <div class="hls"></div>
+  <div class="editor" hidden>
+    <div><div class="stage"><canvas width="1080" height="1920"></canvas><video playsinline controls hidden></video></div></div>
+    <div class="ctl">
+      <div class="two"><div><label for="${id}-rsty">Style</label><select id="${id}-rsty"><option value="motion" selected>Motion (cards, tags, big words)</option><option value="classic">Classic (captions and icon)</option></select></div>
+      <div><label for="${id}-rser">Series or course title</label><input type="text" id="${id}-rser" maxlength="48" placeholder="For example: Closer to God"></div></div>
+      <div class="two"><div><label for="${id}-rth">Theme</label><select id="${id}-rth">${themeOpts()}</select></div>
+      <div><label for="${id}-rart">Episode banner (optional)</label><input type="file" id="${id}-rart" accept="image/*" style="font-size:14px"></div></div>
+      <label class="row" style="margin:0"><input type="checkbox" id="${id}-rmatch"> Match colours and background to my banner</label>
+      <fieldset class="grp"><legend>People on screen</legend>
+        <label class="row" style="margin:0 0 6px"><input type="checkbox" id="${id}-rsp" checked> Show the speaker's photo (otherwise a large illustration)</label>
+        <p class="meta" style="margin:0 0 8px">Click a circle to add or change a photo. Your podcast cover photo is filled in to start. With a guest, click “Tell the voices apart” and the reel shows whoever is talking.</p>
+        <div class="ppl"></div>
+        <div class="bar" style="margin:8px 0 0"><button class="btn ghost" id="${id}-radd">Add a guest</button><button class="btn ghost" id="${id}-rvo" hidden>Tell the voices apart</button></div>
+        <div class="vstat status" aria-live="polite"></div><div class="voices"></div><div class="turns"></div>
+      </fieldset>
+      <fieldset class="grp"><legend>Background music</legend>
+        <div class="two"><div><label for="${id}-rmu">Music</label><select id="${id}-rmu"><option value="">None</option>${Object.entries(Reel.BEDS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}<option value="file">My own track…</option></select></div>
+        <div><label for="${id}-rml">Volume under the voice</label><select id="${id}-rml"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></div></div>
+        <input type="file" id="${id}-rmf" accept="audio/*" hidden><div class="mstat meta" style="margin-top:6px"></div>
+      </fieldset>
+      <div><label for="${id}-rhk">On-screen title (keep it under 7 words)</label><input type="text" id="${id}-rhk" maxlength="60"></div>
+      <div class="two"><div><label for="${id}-rst">Start (seconds)</label><input type="number" id="${id}-rst" step="0.1"></div><div><label for="${id}-ren">End (seconds)</label><input type="number" id="${id}-ren" step="0.1"></div></div>
+      <div><label for="${id}-rcap">Captions (fix any misheard words here)</label><textarea id="${id}-rcap"></textarea>
+      <div class="bar" style="margin:6px 0 0"><button class="btn ghost" id="${id}-rfx">Fix spelling with Claude</button><span class="meta fxs" aria-live="polite"></span></div></div>
+      <div class="scn"><label for="${id}-rscn">Scenes (Motion style): seconds | kind | text</label><textarea id="${id}-rscn" style="min-height:150px;font-family:ui-monospace,monospace;font-size:14px"></textarea>
+      <p class="meta" style="margin:4px 0 0">Kinds: card | LABEL | idea · tags | icon | WORD, WORD · number | 3 | what · tiles | 5 a; 10 b; 15 c · compare | 100 a; 500 b | verdict · verse | JOHN 15:5 | words · big | WORD</p></div>
+      <div class="bar" style="margin:0"><button class="btn ghost" id="${id}-rpv">Play preview</button><button class="btn pink" id="${id}-rmk">Create video</button><button class="btn ghost" id="${id}-rvs" hidden>Save video</button></div>
+      <div class="status" id="${id}-rstat" aria-live="polite"></div>
+    </div>
+  </div>`;
+  f.people ||= [{ name: 'Victor Ojo', photo: null }]; f.tov ||= {}; f.beds ||= {};
+  const q = s => R.querySelector('#' + id + s), st = R.querySelector('.status'), prog = R.querySelector('.prog'), bar = prog.querySelector('i');
+  const src = () => { const d = f.y || f.x; return { x: f.long ? new PCM(d) : d, sr: f.sr, tag: f.y ? 'polished' : 'original' }; };
+  const kindOf = () => Reel.THEMES[q('-rth').value].group;
+  let busy = false; const idle = () => { if (busy) { busy = false; awake(false); } };
+  const setP = (m, p) => { if (!busy) { busy = true; awake(true); } prog.hidden = false; bar.style.width = (p * 100).toFixed(1) + '%'; st.textContent = m + '…'; };
+  const gloss = () => Reel.parseGlossary(q('-rgl').value);
+  async function find(T, fixed) {
+    if (f.T !== T) { f.V = null; f.tov = {}; }
+    f.T = T; f.Tsrc = src().tag; T.words = Reel.applyGlossary(T.words, gloss()); renderPeople();
+    let res = null;
+    if (sampler) {
+      setP(fixed ? 'Claude is planning the scenes for your times' : 'Claude is listening through the transcript for the best moments', 0.97);
+      try { res = await Reel.claudeHighlights(sampler, T, kindOf(), +q('-rlen').value, f.people.map(p => p.name).filter(Boolean), { fixed, glossary: gloss() }); } catch (e) { res = null; }
+    }
+    if (res && res.highlights.length) { f.T.words = Reel.applyGlossary(Reel.applyFixes(T.words, res.fixes), gloss()); f.icons = res.icons; f.hl = res.highlights; f.by = fixed ? 'Claude planned the scenes for your times.' : 'Claude picked these moments.'; }
+    else if (fixed) { f.icons = []; f.hl = fixed.map(([s, e]) => ({ start: s, end: e, hook: '', why: 'Your times' })); f.by = 'Using your times.'; }
+    else { f.icons = []; f.hl = Reel.heuristicHighlights(T, 3, +q('-rlen').value); f.by = sampler ? 'Claude was not available, so the app picked these by itself.' : 'Picked by the app (Claude is not available in this view' + (STANDALONE ? '; open the Claude version of the app for Claude-picked moments' : '') + ').'; }
+    prog.hidden = true; idle();
+    if (!f.hl.length) { st.textContent = 'No speech long enough for a reel was found.'; return; }
+    st.textContent = `${f.by} Choose one to edit.`;
+    showHl(0);
+  }
+  function showHl(sel) {
+    R.querySelector('.hls').innerHTML = f.hl.map((h, i) => `<button class="hl${i === sel ? ' on' : ''}" data-i="${i}"><span>${Reel.fmt(h.start)}–${Reel.fmt(h.end)} · ${Math.round(h.end - h.start)} s</span><b></b><span></span></button>`).join('');
+    R.querySelectorAll('.hl').forEach((b, i) => { b.querySelector('b').textContent = f.hl[i].hook || 'Highlight ' + (i + 1); b.querySelectorAll('span')[1].textContent = f.hl[i].why; b.onclick = () => showHl(i); });
+    open(f.hl[sel]);
+  }
+  function clipWords() { const s = +q('-rst').value, e = +q('-ren').value; return f.T.words.filter(w => w.s >= s - 0.05 && w.s < e); }
+  function open(h) {
+    R.querySelector('.editor').hidden = false;
+    q('-rst').value = h.start.toFixed(1); q('-ren').value = h.end.toFixed(1);
+    q('-rhk').value = h.hook || clipWords().slice(0, 6).map(w => w.w).join(' ');
+    q('-rcap').value = clipWords().map(w => w.w).join(' ');
+    f.capDirty = false; f.plan = h.plan || null; fillScenes(); renderTurns(); refresh();
+  }
+  function fillScenes() {
+    const s = +q('-rst').value, e = +q('-ren').value;
+    const plan = f.plan && f.plan.beats.some(b => b.t >= s - 1 && b.t < e) ? f.plan : Reel.autoBeats(f.T.words, s, e);
+    q('-rscn').value = Reel.beatsToText(plan, s);
+  }
+  function state() {
+    const s = +q('-rst').value, e = Math.max(s + 3, +q('-ren').value), base = clipWords();
+    const words = f.capDirty ? Reel.retime(base, q('-rcap').value) : base;
+    const fb = kindOf() === 'academy' ? 'graduation-cap' : 'mic';
+    let tl = (f.icons || []).filter(k => k.t >= s && k.t < e).sort((a, b) => a.t - b.t);
+    tl = tl.length ? [{ t: s, icon: tl[0].t - s < 3 ? tl[0].icon : fb }, ...tl] : Reel.iconsFor(words, s, e, fb);
+    const { x, sr } = src();
+    const mu = q('-rmu').value, music = mu ? { x: mu === 'file' ? f.track : f.beds[mu], level: q('-rml').value } : null;
+    const spkTl = f.people.length > 1 ? turns().map(k => ({ t: Math.max(s, k.s - 0.1), p: k.p })) : [];
+    return Reel.build({ x, sr, start: s, end: e, words, iconTl: tl, hook: q('-rhk').value.trim(), themeKey: q('-rth').value, art: f.art, artPalette: f.artPal, matchArt: q('-rmatch').checked && !!f.art,
+      people: f.people.map(p => ({ name: p.name.trim(), photo: p.photo })), showPeople: q('-rsp').checked, spkTl, music,
+      style: q('-rsty').value, series: q('-rser').value, plan: Reel.textToBeats(q('-rscn').value) });
+  }
+  /* people, voices and who is speaking */
+  function renderPeople() {
+    const box = R.querySelector('.ppl');
+    box.innerHTML = f.people.map((p, i) => `<div class="prow"><label class="ph" title="Add a photo">${p.thumb ? `<img alt="">` : (i ? 'Guest photo' : 'Host photo')}<input type="file" accept="image/*" hidden></label>
+      <input type="text" placeholder="${i ? 'Guest name' : 'Host name'}" aria-label="Name ${i + 1}" maxlength="40">${i ? '<button class="btn ghost x" aria-label="Remove">Remove</button>' : ''}</div>`).join('');
+    box.querySelectorAll('.prow').forEach((row, i) => {
+      const p = f.people[i], nm = row.querySelector('input[type=text]'); nm.value = p.name;
+      if (p.thumb) row.querySelector('img').src = p.thumb;
+      nm.addEventListener('input', () => { p.name = nm.value; renderVoices(); renderTurns(); refresh(); });
+      row.querySelector('input[type=file]').addEventListener('change', e => {
+        const file = e.target.files[0]; if (!file) return; const im = new Image();
+        im.onload = () => { p.photo = Reel.cropPhoto(im); p.thumb = p.photo.toDataURL('image/jpeg', .8); renderPeople(); refresh(); }; im.src = URL.createObjectURL(file);
+      });
+      const x = row.querySelector('.x'); if (x) x.onclick = () => { f.people.splice(i, 1); f.V = null; f.tov = {}; renderPeople(); refresh(); };
+    });
+    q('-radd').hidden = f.people.length >= 4;
+    q('-rvo').hidden = f.people.length < 2 || !f.T;
+    renderVoices(); renderTurns();
+  }
+  const opts = sel => f.people.map((p, j) => `<option value="${j}"${j === sel ? ' selected' : ''}></option>`).join('');
+  const nameOpts = el => el.querySelectorAll('option').forEach((o, j) => o.textContent = f.people[j].name.trim() || (j ? 'Guest ' + j : 'Host'));
+  function renderVoices() {
+    const box = R.querySelector('.voices'); if (!f.V || f.people.length < 2) { box.innerHTML = ''; return; }
+    box.innerHTML = f.V.voices.map((v, i) => `<div class="vrow"><b>Voice ${i + 1}</b> <span class="meta">${Math.round(v.share * 100)}% of the talking</span><button class="btn ghost">▶ Hear</button> is <select aria-label="Who is voice ${i + 1}">${opts(f.vmap[i])}</select></div>`).join('');
+    box.querySelectorAll('.vrow').forEach((row, i) => {
+      const sel = row.querySelector('select'); nameOpts(sel);
+      sel.onchange = () => { f.vmap[i] = +sel.value; renderTurns(); refresh(); };
+      row.querySelector('button').onclick = () => hear(f.V.voices[i].hear);
+    });
+  }
+  let hearing = null;
+  function hear([a, b]) {
+    if (hearing) { try { hearing.stop(); } catch (e) {} hearing = null; }
+    const { x, sr } = src(), seg = x.slice(Math.floor(a * sr), Math.floor(b * sr)), ac = Reel.audioCtx(), bf = ac.createBuffer(1, seg.length, sr);
+    bf.copyToChannel(seg, 0); const s = ac.createBufferSource(); s.buffer = bf; s.connect(ac.destination); s.start(); s.onended = () => s.disconnect(); hearing = s;
+  }
+  function turns() {
+    const out = []; let cur = null;
+    for (const w of clipWords()) {
+      const v = f.V ? Reel.voiceAt(f.V, (w.s + w.e) / 2) : 0;
+      if (!cur || cur.v !== v || cur.seg !== w.seg) { cur = { s: w.s, v, seg: w.seg, words: [] }; out.push(cur); }
+      cur.words.push(w.w);
+    }
+    // a voice change that lasts under a second is usually a mistake: fold it into the turn before
+    for (let i = out.length - 2; i > 0; i--) if (out[i].words.length <= 2 && out[i - 1].v === out[i + 1].v) { out[i - 1].words.push(...out[i].words, ...out[i + 1].words); out.splice(i, 2); }
+    out.forEach(k => { const key = k.s.toFixed(2); k.key = key; k.p = key in f.tov ? f.tov[key] : f.V ? (f.vmap[k.v] ?? 0) : 0; });
+    return out;
+  }
+  function renderTurns() {
+    const box = R.querySelector('.turns'); if (f.people.length < 2 || !f.T || R.querySelector('.editor').hidden) { box.innerHTML = ''; return; }
+    const T = turns(), s = +q('-rst').value;
+    box.innerHTML = `<p class="meta" style="margin:10px 0 0">Who is speaking in this clip${f.V ? '' : ' (click “Tell the voices apart”, or set each line yourself)'}:</p>` +
+      T.map(k => `<div class="trow"><b>${Reel.fmt(Math.max(0, k.s - s))}</b><span></span><select aria-label="Speaker">${opts(k.p)}</select></div>`).join('');
+    box.querySelectorAll('.trow').forEach((row, i) => {
+      row.querySelector('span').textContent = '“' + T[i].words.slice(0, 7).join(' ').toLowerCase() + (T[i].words.length > 7 ? '…' : '') + '”';
+      const sel = row.querySelector('select'); nameOpts(sel); sel.onchange = () => { f.tov[T[i].key] = +sel.value; refresh(); };
+    });
+  }
+  const cv = R.querySelector('canvas'), vid = R.querySelector('video'); let stopper = null;
+  async function refresh(t) { if (!f.T) return; if (t === undefined) t = q('-rsty').value === 'motion' ? 5 : 1.2; await Reel.ready(q('-rth').value); vid.hidden = true; Reel.frame(cv.getContext('2d'), state(), t); }
+  ['-rth', '-rmatch'].forEach(k => q(k).addEventListener('change', () => refresh()));
+  ['-rst', '-ren'].forEach(k => q(k).addEventListener('change', () => { q('-rcap').value = clipWords().map(w => w.w).join(' '); f.capDirty = false; fillScenes(); renderTurns(); refresh(); }));
+  q('-rscn').addEventListener('change', () => refresh()); q('-rser').addEventListener('input', () => refresh());
+  q('-rsty').addEventListener('change', () => { R.querySelector('.scn').hidden = q('-rsty').value !== 'motion'; refresh(); });
+  q('-rhk').addEventListener('input', () => refresh());
+  q('-rlen').addEventListener('change', () => { if (f.T) find(f.T); });
+  q('-radd').addEventListener('click', () => { f.people.push({ name: '', photo: null }); renderPeople(); refresh(); });
+  q('-rvo').addEventListener('click', async () => {
+    const vs = R.querySelector('.vstat'); q('-rvo').disabled = true; awake(true);
+    try {
+      const { x, sr } = src();
+      f.V = await Reel.voices(f.T, x, sr, f.people.length, (m, p) => vs.textContent = `${m}… ${Math.round(p * 100)}%`);
+      f.vmap = f.V.voices.map((v, i) => i < f.people.length ? i : 0); f.tov = {};
+      vs.textContent = f.V.voices.length < f.people.length ? `I could only hear ${f.V.voices.length} voice${f.V.voices.length > 1 ? 's' : ''}. Set the speaker for each line below if needed.` : 'Done. The busiest voice is set to the host. Click Hear to check, and swap them if needed.';
+      renderVoices(); renderTurns(); refresh();
+    } catch (e) { vs.innerHTML = '<span class="err"></span>'; vs.firstChild.textContent = 'The voice model could not run here (' + (e.message || 'error') + '). You can still set the speaker for each line below.'; console.error(e); }
+    awake(false); q('-rvo').disabled = false;
+  });
+  async function ensureMusic() {
+    const mu = q('-rmu').value, ms = R.querySelector('.mstat');
+    if (mu && mu !== 'file' && !f.beds[mu]) { ms.textContent = 'Making the music…'; f.beds[mu] = await Reel.makeBed(mu, 100, f.sr); ms.textContent = 'Music made by this app, free to use anywhere.'; }
+  }
+  q('-rmu').addEventListener('change', async () => {
+    const ms = R.querySelector('.mstat');
+    if (q('-rmu').value === 'file') { if (f.track) { ms.textContent = 'Using ' + f.trackName + '. Use music you have the rights to.'; refresh(); } q('-rmf').click(); return; }
+    try { await ensureMusic(); } catch (e) { ms.textContent = 'The music could not be made in this browser.'; }
+    if (!q('-rmu').value) ms.textContent = ''; refresh();
+  });
+  q('-rmf').addEventListener('change', async e => {
+    const file = e.target.files[0], ms = R.querySelector('.mstat'); if (!file) return;
+    try { ms.textContent = 'Reading the track…'; f.track = await Reel.decodeTrack(file, f.sr); f.trackName = file.name; ms.textContent = 'Using ' + file.name + '. Use music you have the rights to, or Instagram may mute the reel.'; }
+    catch (err) { ms.textContent = 'That music file could not be read.'; q('-rmu').value = ''; }
+    refresh();
+  });
+  q('-rml').addEventListener('change', () => refresh());
+  q('-rsp').addEventListener('change', () => refresh());
+  if (!f.people[0].photo && f.people[0].name === 'Victor Ojo') Reel.hostPhoto().then(c => { if (c && !f.people[0].photo) { f.people[0].photo = c; f.people[0].thumb = c.toDataURL('image/jpeg', .8); renderPeople(); refresh(); } });
+  q('-rcap').addEventListener('input', () => { f.capDirty = true; });
+  q('-rart').addEventListener('change', e => {
+    const file = e.target.files[0]; if (!file) return; const im = new Image();
+    im.onload = () => { f.art = im; f.artPal = Reel.palette(im); q('-rmatch').checked = true; refresh(); }; im.src = URL.createObjectURL(file);
+  });
+  q('-rpv').addEventListener('click', async () => {
+    if (stopper) { stopper(); stopper = null; q('-rpv').textContent = 'Play preview'; return; }
+    await Reel.ready(q('-rth').value); await ensureMusic(); vid.hidden = true; q('-rpv').textContent = 'Stop';
+    try { stopper = await Reel.play(state(), cv, () => { stopper = null; q('-rpv').textContent = 'Play preview'; }); }
+    catch (e) { q('-rpv').textContent = 'Play preview'; q('-rstat').textContent = e.message; }
+  });
+  q('-rmk').addEventListener('click', async () => {
+    const rs = q('-rstat'); if (stopper) { stopper(); stopper = null; }
+    q('-rmk').disabled = true; q('-rvs').hidden = true; vid.hidden = true;
+    try {
+      await Reel.ready(q('-rth').value); await ensureMusic(); const S = state();
+      const keep = MOBILE ? 'Keep the screen on and this app open.' : 'Keep this tab open and visible.';
+      rs.textContent = `Recording the video in real time (${Math.round(S.dur + Reel.END)} s). ${keep}`; awake(true);
+      const out = await Reel.record(S, cv, p => { rs.textContent = `Recording… ${Math.round(p * 100)}%. ${keep}`; }).finally(() => awake(false));
+      f.video = out; vid.src = URL.createObjectURL(out.blob); vid.hidden = false; q('-rvs').hidden = false;
+      rs.textContent = `Done: ${(out.blob.size / 1e6).toFixed(1)} MB ${out.ext.toUpperCase()}.` + (out.h264 ? '' : ' This browser could not make the H.264 MP4 that Instagram expects. For posting, make the video in Safari on an iPhone or iPad, or in Chrome or Edge (version 130 or newer).');
+    } catch (e) { rs.innerHTML = '<span class="err"></span>'; rs.firstChild.textContent = e.message || 'Recording failed.'; }
+    q('-rmk').disabled = false;
+  });
+  q('-rvs').addEventListener('click', async () => {
+    const rs = q('-rstat'), name = f.file.name.replace(/\.[^.]+$/, '') + ` reel ${q('-rst').value}s.` + f.video.ext;
+    try { const m = await saveFile(name, f.video.blob); if (m) rs.textContent = m; }
+    catch (e) { rs.textContent = e?.code === 'unavailable' ? NOSAVE : 'Could not save the video (' + (e?.code || 'error') + ').'; }
+  });
+  try { q('-rgl').value = localStorage.getItem('cf-glossary') ?? 'CharisFolks\nVictor Ojo\nCharis Folks Academy\nHoly Spirit\nSPIRITFIELD => Spirit-filled'; } catch (e) { q('-rgl').value = 'CharisFolks\nVictor Ojo\nCharis Folks Academy\nHoly Spirit'; }
+  q('-rgl').addEventListener('change', () => {
+    try { localStorage.setItem('cf-glossary', q('-rgl').value); } catch (e) {}
+    if (f.T) { f.T.words = Reel.applyGlossary(f.T.words, gloss()); if (!R.querySelector('.editor').hidden) { q('-rcap').value = clipWords().map(w => w.w).join(' '); f.capDirty = false; refresh(); } }
+  });
+  q('-rtu').addEventListener('click', async () => {
+    const ranges = Reel.parseTimes(q('-rtm').value);
+    if (!ranges.length) { st.textContent = 'Type times like 11:05-11:40 (minutes:seconds), one per line.'; return; }
+    q('-rtu').disabled = true;
+    try { const { x, sr, tag } = src(); const T = f.T && f.Tsrc === tag ? f.T : await Reel.transcribe(x, sr, setP); await find(T, ranges); }
+    catch (e) { prog.hidden = true; idle(); st.textContent = 'The speech model could not run here. Load a captions file first, then try your times again.'; console.error(e); }
+    q('-rtu').disabled = false;
+  });
+  q('-rfx').addEventListener('click', async () => {
+    const fs = R.querySelector('.fxs');
+    if (!sampler) { fs.textContent = 'Claude is not available in this view. Fix words in the Captions box instead.'; return; }
+    q('-rfx').disabled = true; fs.textContent = 'Claude is reading the captions…';
+    try {
+      const fixes = await Reel.claudeSpell(sampler, clipWords(), kindOf(), gloss());
+      f.T.words = Reel.applyGlossary(Reel.applyFixes(f.T.words, fixes), gloss());
+      q('-rcap').value = clipWords().map(w => w.w).join(' '); f.capDirty = false;
+      let sc = q('-rscn').value; for (const x of fixes) sc = sc.split(String(x.wrong).toUpperCase()).join(String(x.right).toUpperCase()); q('-rscn').value = sc;
+      fs.textContent = fixes.length ? 'Fixed: ' + fixes.map(x => x.wrong.toLowerCase() + ' → ' + x.right).join(', ') + '. Add any that keep coming back to “Always spell these”.' : 'Claude found nothing to fix.';
+      refresh();
+    } catch (e) { fs.textContent = 'Claude could not check the spelling just now. Fix words in the Captions box instead.'; }
+    q('-rfx').disabled = false;
+  });
+  q('-rk').addEventListener('click', async () => {
+    q('-rk').disabled = true;
+    try {
+      const { x, sr, tag } = src();
+      const T = f.T && f.Tsrc === tag ? f.T : await Reel.transcribe(x, sr, setP);
+      await find(T);
+    } catch (e) { prog.hidden = true; idle(); st.innerHTML = '<span class="err">The speech model could not run here. You can still make reels with a captions file (.srt or .vtt), for example the one YouTube Studio or Spotify for Creators makes.</span>'; console.error(e); }
+    q('-rk').disabled = false;
+  });
+  q('-rsub').addEventListener('change', async e => {
+    const file = e.target.files[0]; if (!file) return; const text = await file.text();
+    try { const T = /\.json$/i.test(file.name) ? Reel.fromSegs(JSON.parse(text)) : Reel.fromSubtitles(text); if (!T.words.length) throw 0; await find(T); }
+    catch (err) { st.textContent = 'That captions file could not be read.'; }
+  });  renderPeople();
+}
+
+async function save(f) {
+  const st = f.el.querySelector('.status'), name = f.file.name.replace(/\.[^.]+$/, '') + ' (polished).mp3';
+  try { const m = await saveFile(name, f.mp3); if (m) st.textContent = m; }
+  catch (e) { if (e?.code === 'unavailable') { st.innerHTML += ' <span class="err"></span>'; st.lastChild.textContent = NOSAVE; } else st.textContent = 'Could not save the file (' + (e?.code || 'error') + '). Please try again.'; }
+}
+}
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/lamejs/1.2.1/lame.min.js" onerror="var t=document.createElement('script');t.src='https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js';document.body.appendChild(t)"></script>
