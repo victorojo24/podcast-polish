@@ -8,5 +8,5 @@ imgs['victor']='data:image/jpeg;base64,'+base64.b64encode(open('victor_host.jpg'
 r=r.replace("const IMG = /*IMAGES*/{};","const IMG = "+json.dumps(imgs)+";")
 fb=open('fbank.js').read().split("if (typeof module")[0]
 r=r.replace("const FBANK_SRC = /*FBANK*/'';","const FBANK_SRC = "+json.dumps(fb).replace('${','$\\u007b').replace('`','\\u0060')+";")
-a=open('app.html').read().replace('/*ENGINE*/',open('engine.js').read()).replace('/*REEL*/',r)
+a=open('app.html').read().replace('/*CFLOGO*/',imgs['cfWhite']).replace('/*ENGINE*/',open('engine.js').read()).replace('/*REEL*/',r)
 open('site/index.html','w').write(a);print('site/index.html',len(a))

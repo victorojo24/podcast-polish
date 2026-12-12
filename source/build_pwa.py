@@ -3,7 +3,7 @@
 import os,re,hashlib,json
 from PIL import Image,ImageDraw
 os.makedirs('pwa/icons',exist_ok=True)
-PINK=(255,46,126); INK=(6,34,46)
+PINK=(240,96,35); INK=(14,33,50)
 def icon(size,maskable=False,bg=None):
     S=1024; im=Image.new('RGBA',(S,S),(0,0,0,0)); d=ImageDraw.Draw(im)
     if maskable or bg: d.rectangle([0,0,S,S],fill=bg or PINK)
@@ -21,7 +21,7 @@ icon(180,bg=PINK).convert('RGB').save('pwa/icons/apple-touch-icon.png')
 icon(64).save('pwa/icons/favicon.png')
 
 man={"name":"CharisFolks Podcast Polish","short_name":"Podcast Polish","description":"Clean up podcast audio and make highlight reels on your phone, tablet or computer.",
- "start_url":"./","scope":"./","display":"standalone","orientation":"any","background_color":"#06222e","theme_color":"#06222e",
+ "start_url":"./","scope":"./","display":"standalone","orientation":"any","background_color":"#0E2132","theme_color":"#0E2132",
  "icons":[{"src":"icons/icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icons/icon-512.png","sizes":"512x512","type":"image/png"},
           {"src":"icons/maskable-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}],
  "file_handlers":[{"action":"./","accept":{"audio/*":[".mp3",".wav",".m4a",".aac"]}}],

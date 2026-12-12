@@ -3,25 +3,28 @@
 <title>CharisFolks Podcast Polish</title>
 <meta name="claude:search" content="A podcast audio cleanup tool and highlight reel maker. Choose a recording on a phone, tablet or computer; it removes background noise, shortens long pauses, sets podcast loudness and saves an MP3, then turns the best moments into vertical captioned video reels. Works like a simple mastering desk with before and after waveforms.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#06222e">
+<meta name="theme-color" content="#0E2132">
 <!--PWAHEAD-->
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=Montserrat:wght@600;700;800;900&family=Anton&family=Archivo+Black&family=Space+Mono:wght@400;700&family=DM+Serif+Display:ital@0;1&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@600;700;800;900&family=Anton&family=Archivo+Black&family=Space+Mono:wght@400;700&family=DM+Serif+Display:ital@0;1&display=swap" rel="stylesheet">
 <style>
-/* VOICE everyday tool for one podcaster, calm and exact
+/* BRAND CharisFolks: navy #0E2132, orange #F06023, cream #FDEEE9; Montserrat headings, DM Serif Display italic accents (as in the reels)
+   VOICE everyday tool for one podcaster, calm and exact
    IDEA a mastering desk: before strip, after strip, the cut pauses marked like edit marks on tape
    PICTURE large stacked waveform of the file, before above after, removed pauses in pink
    COLOUR ice ground, deep ink, hot pink for what was cut
    TYPE Space Grotesk 500/700 + Inter
    LAYOUT title and drop zone across the top, file desks stacked full width; phone: everything in one column */
-:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--panel:light-dark(#ffffff,#0b2f3e);--ink:light-dark(#06222e,#e6f5fa);--soft:light-dark(#4b6772,#9dbcc7);--line:light-dark(#b9dbe6,#1d4a5b);--pink:#ff2e7e;--wave:light-dark(#06222e,#bfe6f2);--ghost:light-dark(#9cc2cf,#2f5d6e)}
+:root{color-scheme:light dark;--navy:#0E2132;--cream:#FDEEE9;--bg:light-dark(#FDF6F2,#0E2132);--panel:light-dark(#ffffff,#16304A);--ink:light-dark(#0E2132,#FDEEE9);--soft:light-dark(#4E5D6C,#AAB7C4);--line:light-dark(#F1D9CE,#26445F);--pink:#F06023;--wave:light-dark(#0E2132,#FDEEE9);--ghost:light-dark(#EDBFA8,#3C5A78)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;margin:0}
 .band{padding-block:clamp(24px,4vw,52px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
 .wrap{max-width:1240px;margin:0 auto}
-h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;letter-spacing:-.02em;line-height:1.05;margin:0}
+h1,h2,h3{font-family:Montserrat,Inter,sans-serif;font-weight:800;letter-spacing:-.02em;line-height:1.05;margin:0}h3{font-weight:700}
+.hero{background:var(--navy);color:var(--cream);--ink:#FDEEE9;--soft:#C9D2DC;--line:#26445F}.hero .drop{background:#16304A;border-color:#FDEEE9}.hero .btn.ghost{color:#FDEEE9;border-color:#FDEEE9}
+.logo{display:block;height:30px;width:auto;margin-bottom:18px}.hero h1 em{font:italic 400 1.05em "DM Serif Display",serif;letter-spacing:0;color:#F06023}
 h1{font-size:clamp(32px,5vw,50px);font-weight:700}
 h2{font-size:28px;font-weight:700;margin-bottom:12px}
 h3{font-size:20px;font-weight:500}
@@ -29,9 +32,9 @@ h3{font-size:20px;font-weight:500}
 .lede{color:var(--soft);max-width:60ch;margin:12px 0 0}
 .drop{border:2px dashed var(--ink);border-radius:14px;padding:22px;display:flex;gap:16px;align-items:center;flex-wrap:wrap;background:var(--panel);cursor:pointer}
 .drop.over{border-color:var(--pink);box-shadow:0 0 0 4px color-mix(in srgb,var(--pink) 25%,transparent)}
-.drop b{font-family:"Space Grotesk";font-size:20px;font-weight:500;display:block}
+.drop b{font-family:Montserrat;font-size:19px;font-weight:700;display:block}
 .drop span{color:var(--soft);font-size:14px}
-.btn{font:600 15px Inter,sans-serif;border:0;border-radius:10px;padding:12px 18px;min-height:44px;background:var(--ink);color:var(--bg);cursor:pointer}
+.btn{font:700 15px Montserrat,Inter,sans-serif;border:0;border-radius:10px;padding:12px 18px;min-height:44px;background:var(--ink);color:var(--bg);cursor:pointer}
 .btn:hover{filter:brightness(1.15)}.btn:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
 .btn.pink{background:var(--pink);color:#fff}
 .btn.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--ink)}
@@ -47,7 +50,7 @@ h3{font-size:20px;font-weight:500}
 .sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:6px}
 .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:10px;margin:0}
 .facts div{border-top:2px solid var(--ink);padding-top:6px}
-.facts dt{font-size:13px;color:var(--soft)}.facts dd{margin:0;font:500 20px "Space Grotesk";white-space:nowrap}
+.facts dt{font-size:13px;color:var(--soft)}.facts dd{margin:0;font:700 19px Montserrat;white-space:nowrap}
 .why{font-size:14px;color:var(--soft);margin:10px 0 0;padding-left:18px}
 label.row{display:flex;gap:10px;align-items:center;margin:8px 0;font-size:15px}
 input[type=checkbox]{width:20px;height:20px;accent-color:var(--pink)}
@@ -64,7 +67,7 @@ audio{width:100%}
 .hls{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:12px;margin-top:12px}
 .hl{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--bg);cursor:pointer;text-align:left;font:inherit;color:inherit}
 .hl.on{border-color:var(--pink);box-shadow:0 0 0 3px color-mix(in srgb,var(--pink) 25%,transparent)}
-.hl b{display:block;font:500 18px "Space Grotesk";margin:2px 0 4px}.hl span{font-size:13px;color:var(--soft)}
+.hl b{display:block;font:700 17px Montserrat;margin:2px 0 4px}.hl span{font-size:13px;color:var(--soft)}
 .editor{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:22px;margin-top:16px;align-items:start}
 .stage{position:relative;aspect-ratio:9/16;border-radius:14px;overflow:hidden;background:#000}
 .stage canvas,.stage video{position:absolute;inset:0;width:100%;height:100%}
@@ -97,10 +100,11 @@ html{-webkit-text-size-adjust:100%;touch-action:manipulation}
 @media(max-width:600px){.players{grid-template-columns:minmax(0,1fr)}table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);font-weight:600;flex:0 0 7em}}
 </style>
 
-<section class="band"><div class="wrap">
+<section class="band hero"><div class="wrap">
   <div class="top">
     <div>
-      <h1>CharisFolks Podcast Polish</h1>
+      <img class="logo" src="/*CFLOGO*/" alt="CharisFolks">
+      <h1>Podcast <em>Polish</em></h1>
       <p class="lede">Drop in a recording. The app listens to it, picks the best sound preset, removes background noise, shortens long silences and sets podcast loudness (−16 LUFS). Your audio never leaves this device. Works on phones, tablets and computers.</p>
     </div>
     <label class="drop" id="drop" for="pick">
@@ -111,6 +115,8 @@ html{-webkit-text-size-adjust:100%;touch-action:manipulation}
   </div>
   <div class="bar"><button class="btn pink" id="all" disabled>Polish all files</button><span class="meta" id="libnote"></span></div>
   <p class="mnote" id="offl" hidden><button class="btn ghost" id="offb">Get reels ready for offline use</button> <span id="offs">Downloads the speech and voice models once (about 140 MB), so reels can be made without internet.</span></p>
+</div></section>
+<section class="band"><div class="wrap">
   <div id="desks"><p class="empty" id="empty">No files yet. Your files will appear here, each with its own before-and-after view.</p></div>
 </div></section>
 
