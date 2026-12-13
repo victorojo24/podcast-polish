@@ -150,8 +150,8 @@ html{-webkit-text-size-adjust:100%;touch-action:manipulation}
 
 <section class="band"><div class="wrap">
   <details class="fold" id="ideas"><summary><h2>Reel idea library</h2><span class="meta" id="idsum">Teach the app your themes from past transcripts</span></summary>
-  <p style="margin-top:14px;max-width:46em">It starts with the themes from your books (God's Purpose for You, Be Focused &amp; Valuable, 20 Healing Scriptures, Your Quiet Time with God, Relationship Nuggets, 7 Christian FAQs). Add transcripts of past episodes (.txt, .srt, .vtt or .json, as many as you like). Claude reads them once and keeps a short list of your recurring themes, the verses you use, lines you are known for, and the picture that suits each one. When it plans a reel it draws on this list, and the app learns your words for its pictures. The list stays on this device; save it as a file to share it with your team.</p>
-  <div class="bar"><label class="btn" for="idf">Add transcripts</label><button class="btn ghost" id="idb">Add ideas from my books</button><input id="idf" type="file" multiple accept=".txt,.md,.srt,.vtt,.json,text/plain" hidden>
+  <p style="margin-top:14px;max-width:46em">It comes with the themes from your books (God's Purpose for You, Be Focused &amp; Valuable, 20 Healing Scriptures, Your Quiet Time with God, Relationship Nuggets, 7 Christian FAQs) and the Discipleship Series episodes built in, for everyone who uses the app. Add transcripts of past episodes (.txt, .srt, .vtt or .json, as many as you like). Claude reads them once and keeps a short list of your recurring themes, the verses you use, lines you are known for, and the picture that suits each one. When it plans a reel it draws on this list, and the app learns your words for its pictures. Transcripts you add here stay on this device only; save the library as a file to share them with your team.</p>
+  <div class="bar"><label class="btn" for="idf">Add transcripts</label><button class="btn ghost" id="idb">Add the built-in ideas</button><input id="idf" type="file" multiple accept=".txt,.md,.srt,.vtt,.json,text/plain" hidden>
   <button class="btn ghost" id="idx" hidden>Save library file</button><label class="btn ghost" for="idi">Load library file</label><input id="idi" type="file" accept=".json,application/json" hidden><button class="btn ghost" id="idc" hidden>Clear library</button></div>
   <div class="prog" id="idp" hidden><i></i></div><div class="status" id="ids" aria-live="polite"></div>
   <div class="idl" id="idlist"></div></details>
@@ -1567,6 +1567,7 @@ ${text}`, { modelTier: 'default' });
   /* ================= ILLUSTRATED SCENES: calm, flat drawings in the theme colours ================= */
   // each scene draws inside a w x h panel centred on the origin; p = entrance (0..1), t = seconds since the scene began
   const SC = {};
+  const light = c => { if (!c || c[0] !== '#') return false; const n = parseInt(c.slice(1), 16); return ((n >> 16) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114) > 170; };
   const sm = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
   const col = (c, a) => { if (c[0] !== '#') return c; const n = parseInt(c.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
   function strokeIt(g, c, w) { g.strokeStyle = c; g.lineWidth = w; g.lineCap = 'round'; g.lineJoin = 'round'; g.stroke(); }
@@ -1914,8 +1915,91 @@ ${text}`, { modelTier: 'default' });
     g.restore(); g.fillStyle = C.ink; g.fillRect(-w / 2, gy, w, h / 2 - gy);
     if (sw >= 1) glow(g, 260, -220, 200, C.light, 0.35 + 0.15 * Math.sin(t * 2));
   };
+  // scenes from the Discipleship Series episodes
+  SC.vine = (g, w, h, p, t, C) => {   // I am the vine, you are the branches (John 15)
+    const k = sm(0, 0.8, p), sway = Math.sin(t * 1.1) * 6;
+    g.fillStyle = C.ink; g.fillRect(-w / 2 + 60, -h / 2 + 90, w - 120, 14); for (const x of [-w / 2 + 70, w / 2 - 84]) g.fillRect(x, -h / 2 + 90, 14, h);
+    g.beginPath(); g.moveTo(-20, h / 2); g.bezierCurveTo(-60, 150, 40, 40, 0, -h / 2 + 100); strokeIt(g, C.ink, 26);
+    const br = [[-10, 80, -1], [10, -20, 1], [-5, -120, -1], [5, 40, 1]];
+    br.forEach(([x, y, d], i) => { const q = sm(0.1 + i * 0.12, 0.5 + i * 0.12, p); if (!q) return; const ex = x + d * 300 * q, ey = y - 60 * q + sway * d;
+      g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + d * 150 * q, y - 90 * q, ex, ey); strokeIt(g, C.ink, 12);
+      g.save(); g.translate(x + d * 150 * q, y - 70 * q); g.rotate(d * 0.5); g.beginPath(); g.ellipse(0, -30, 26, 44, 0, 0, Math.PI * 2); g.fillStyle = col(C.acc, 0.55); g.fill(); g.restore();
+      const gk = sm(0.55 + i * 0.08, 0.9 + i * 0.05, p); if (gk) for (let r = 0; r < 4; r++) for (let c = 0; c <= 3 - r; c++) { g.beginPath(); g.arc(ex - 36 + c * 24 + r * 12, ey + 20 + r * 22, 13 * gk, 0, Math.PI * 2); g.fillStyle = C.acc; g.fill(); }
+    });
+  };
+  SC.basin = (g, w, h, p, t, C) => {   // Jesus washing the disciples' feet (John 13)
+    g.beginPath(); g.ellipse(0, 150, 260, 60, 0, 0, Math.PI * 2); g.fillStyle = C.ink; g.fill();
+    g.beginPath(); g.moveTo(-260, 150); g.lineTo(-210, 260); g.quadraticCurveTo(0, 300, 210, 260); g.lineTo(260, 150); g.fillStyle = C.ink; g.fill();
+    g.beginPath(); g.ellipse(0, 150, 230, 46, 0, 0, Math.PI * 2); g.fillStyle = col(C.acc, 0.6); g.fill();
+    for (let i = 0; i < 3; i++) { const q = ((t * 0.5 + i / 3) % 1); g.beginPath(); g.ellipse(0, 150, 40 + 170 * q, 8 + 34 * q, 0, 0, Math.PI * 2); g.globalAlpha = (1 - q) * p; strokeIt(g, C.light, 4); } g.globalAlpha = p;
+    const jy = -250 + 60 * (1 - sm(0, 0.5, p)); g.save(); g.translate(-90, jy); g.rotate(0.5); g.fillStyle = C.light; g.beginPath(); g.moveTo(-60, -80); g.lineTo(60, -80); g.quadraticCurveTo(80, 40, 30, 80); g.lineTo(-30, 80); g.quadraticCurveTo(-80, 40, -60, -80); g.fill(); strokeIt(g, C.ink, 8); g.beginPath(); g.moveTo(60, -50); g.quadraticCurveTo(110, -10, 60, 30); strokeIt(g, C.ink, 8); g.restore();
+    const pour = sm(0.4, 0.8, p); if (pour) { g.beginPath(); g.moveTo(-20, jy + 60); g.quadraticCurveTo(-10, jy + 150, -6, 120); strokeIt(g, col(C.acc, 0.9), 14 * pour); }
+    g.save(); g.translate(170, -60); g.fillStyle = C.acc; g.beginPath(); g.moveTo(-40, -110); g.lineTo(40, -110); g.lineTo(50 + Math.sin(t * 1.4) * 5, 120); g.lineTo(-30 + Math.sin(t * 1.4) * 5, 120); g.closePath(); g.fill(); g.fillStyle = C.ink; rr(g, -60, -126, 120, 22, 10); g.fill();
+    for (let i = 0; i < 3; i++) { g.fillStyle = col(C.light, 0.5); g.fillRect(-36, 60 + i * 16, 80, 6); } g.restore();
+  };
+  SC.well = (g, w, h, p, t, C) => {   // the woman at the well (John 4); dig your well deep
+    g.fillStyle = C.ink; g.fillRect(-200, -60, 400, 260); g.fillStyle = col(C.light, 0.18); for (let r = 0; r < 4; r++) for (let c = 0; c < 5; c++) rr(g, -195 + c * 80 + (r % 2) * 40, -55 + r * 64, 70, 54, 8), g.fill();
+    g.beginPath(); g.ellipse(0, -60, 200, 40, 0, 0, Math.PI * 2); g.fillStyle = C.ink; g.fill(); g.beginPath(); g.ellipse(0, -60, 170, 28, 0, 0, Math.PI * 2); g.fillStyle = C.acc; g.fill();
+    g.fillStyle = C.ink; g.fillRect(-190, -280, 18, 220); g.fillRect(172, -280, 18, 220); g.beginPath(); g.moveTo(-230, -270); g.lineTo(0, -330); g.lineTo(230, -270); strokeIt(g, C.ink, 18);
+    const by = -230 + 120 * (0.5 - 0.5 * Math.cos(t * 0.9)) * p; g.beginPath(); g.moveTo(0, -300); g.lineTo(0, by); strokeIt(g, C.light, 4);
+    g.fillStyle = C.light; g.beginPath(); g.moveTo(-36, by); g.lineTo(36, by); g.lineTo(28, by + 56); g.lineTo(-28, by + 56); g.closePath(); g.fill(); strokeIt(g, C.ink, 6);
+    if (by < -150) { for (let i = 0; i < 3; i++) { const d = ((t * 1.6 + i / 3) % 1); g.beginPath(); g.arc(-10 + i * 10, by + 60 + d * 60, 6 * (1 - d), 0, Math.PI * 2); g.fillStyle = C.acc; g.fill(); } }
+    glow(g, 0, -60, 260, C.acc, 0.25 * p);
+  };
+  SC.refuel = (g, w, h, p, t, C) => {   // they that wait on the Lord renew their strength (Isaiah 40:31)
+    const R = 220, k = sm(0.1, 1, p), a0 = Math.PI * 0.85, a1 = Math.PI * 2.15, a = a0 + (a1 - a0) * (0.08 + 0.9 * k);
+    g.beginPath(); g.arc(0, 60, R, a0, a1); strokeIt(g, col(C.ink, 0.25), 40);
+    g.beginPath(); g.arc(0, 60, R, a0, a); strokeIt(g, C.acc, 40);
+    for (let i = 0; i <= 8; i++) { const q = a0 + (a1 - a0) * i / 8; g.beginPath(); g.moveTo(Math.cos(q) * (R - 40), 60 + Math.sin(q) * (R - 40)); g.lineTo(Math.cos(q) * (R - 62), 60 + Math.sin(q) * (R - 62)); strokeIt(g, C.ink, 6); }
+    g.font = '900 44px Montserrat'; g.textAlign = 'center'; g.fillStyle = C.ink; g.fillText('E', Math.cos(a0) * (R - 100), 60 + Math.sin(a0) * (R - 100) + 10); g.fillStyle = C.acc; g.fillText('F', Math.cos(a1) * (R - 100), 60 + Math.sin(a1) * (R - 100) + 10);
+    g.save(); g.translate(0, 60); g.rotate(a); g.beginPath(); g.moveTo(-20, -10); g.lineTo(R - 70, 0); g.lineTo(-20, 10); g.closePath(); g.fillStyle = C.ink; g.fill(); g.restore(); g.beginPath(); g.arc(0, 60, 26, 0, Math.PI * 2); g.fillStyle = C.ink; g.fill();
+    g.save(); g.translate(0, -60); g.globalAlpha *= sm(0.7, 1, p); g.fillStyle = C.acc; g.beginPath(); g.moveTo(0, -70); g.bezierCurveTo(50, 0, 40, 40, 0, 40); g.bezierCurveTo(-40, 40, -50, 0, 0, -70); g.fill(); g.restore();
+  };
+  SC.chat = (g, w, h, p, t, C) => {   // an accountability group chat: "praying for you"
+    g.fillStyle = '#0e2132'; rr(g, -190, -300, 380, 600, 50); g.fill(); g.fillStyle = '#ffffff'; rr(g, -170, -250, 340, 500, 24); g.fill();
+    g.fillStyle = '#ffffff'; rr(g, -50, -285, 100, 16, 8); g.fill();
+    const msgs = [[-1, 'struggling tonight...'], [1, 'praying for you'], [1, 'Isaiah 41:10'], [-1, 'thank you, brothers']];
+    msgs.forEach(([s, m], i) => { const q = sm(0.1 + i * 0.2, 0.3 + i * 0.2, p); if (!q) return; g.save(); g.globalAlpha *= q; const y = -200 + i * 105 + (1 - q) * 20; g.font = '700 24px Montserrat'; const tw = Math.min(310, g.measureText(m).width + 36), x = s < 0 ? -155 : 155 - tw;
+      g.fillStyle = s < 0 ? col(C.ink === '#ffffff' ? '#0e2132' : C.ink, 0.12) : C.acc; rr(g, x, y, tw, 62, 24); g.fill(); g.fillStyle = s < 0 || light(C.acc) ? '#0e2132' : '#ffffff'; g.textAlign = 'left'; g.fillText(m, x + 18, y + 40); g.restore(); });
+    const hk = sm(0.85, 1, p); if (hk) { g.save(); g.translate(120, 210); g.scale(hk * (1 + Math.sin(t * 4) * 0.08), hk * (1 + Math.sin(t * 4) * 0.08)); g.beginPath(); g.moveTo(0, 22); g.bezierCurveTo(-46, -6, -30, -40, 0, -18); g.bezierCurveTo(30, -40, 46, -6, 0, 22); g.fillStyle = C.acc; g.fill(); g.restore(); }
+  };
+  SC.multiply = (g, w, h, p, t, C) => {   // disciples who make disciples who make disciples (2 Timothy 2:2)
+    const levels = [[[0, -230]], [[-200, -70], [200, -70]], [[-300, 90], [-100, 90], [100, 90], [300, 90]]], n8 = []; for (let i = 0; i < 8; i++) n8.push([-385 + i * 110, 240]); levels.push(n8);
+    levels.forEach((lv, li) => { const q = sm(li * 0.22, li * 0.22 + 0.3, p); if (!q) return;
+      if (li) lv.forEach(([x, y], i) => { const [px, py] = levels[li - 1][Math.floor(i / 2)]; g.beginPath(); g.moveTo(px, py); g.lineTo(px + (x - px) * q, py + (y - py) * q); strokeIt(g, col(C.ink, 0.5), 6); });
+      lv.forEach(([x, y]) => { const r = [46, 38, 30, 22][li] * q * (1 + 0.05 * Math.sin(t * 2 + x)); g.beginPath(); g.arc(x, y - r * 0.4, r * 0.55, 0, Math.PI * 2); g.fillStyle = li === 0 ? C.acc : C.ink; g.fill(); g.beginPath(); g.moveTo(x - r, y + r); g.quadraticCurveTo(x - r, y + r * 0.2, x, y + r * 0.2); g.quadraticCurveTo(x + r, y + r * 0.2, x + r, y + r); g.fill(); });
+    });
+  };
+  SC.weights = (g, w, h, p, t, C) => {   // grow step by step, like adding weight to the bar
+    const plates = 1 + Math.floor(sm(0, 0.9, p) * 3.99), lift = 40 * (0.5 - 0.5 * Math.cos(t * 1.6)) * sm(0.8, 1, p), y = 40 - lift;
+    g.fillStyle = C.ink; rr(g, -260, 200, 520, 30, 12); g.fill(); for (const x of [-200, 200]) { g.fillRect(x - 10, 60, 20, 150); }
+    g.fillStyle = C.ink; rr(g, -380, y - 10, 760, 20, 10); g.fill();
+    for (const s of [-1, 1]) for (let i = 0; i < plates; i++) { const x = s * (250 + i * 34), hh = 220 - i * 30; g.fillStyle = i % 2 ? C.light : C.acc; rr(g, x - 15, y - hh / 2, 30, hh, 10); g.fill(); strokeIt(g, C.ink, 4); }
+    const lbl = ['5 MIN', '10 MIN', '30 MIN', '1 HOUR'][plates - 1]; g.font = '900 54px Montserrat'; g.textAlign = 'center'; g.fillStyle = C.acc; g.fillText(lbl, 0, -150);
+    g.font = '700 22px ' + MONO; g.fillStyle = C.ink; g.globalAlpha *= 0.7; g.fillText('WITH GOD EACH DAY', 0, -100);
+  };
+  SC.shorefire = (g, w, h, p, t, C) => {   // "Come and dine": breakfast on the shore (John 21:12)
+    g.fillStyle = col(C.acc, 0.3); g.fillRect(-w / 2, -h / 2, w, 120); g.fillStyle = col(C.ink, 0.25); g.beginPath(); g.moveTo(-w / 2, -h / 2 + 120); g.quadraticCurveTo(0, -h / 2 + 90, w / 2, -h / 2 + 130); g.lineTo(w / 2, h / 2); g.lineTo(-w / 2, h / 2); g.fill();
+    g.save(); g.translate(260, -h / 2 + 80); g.fillStyle = C.ink; g.beginPath(); g.moveTo(-70, 0); g.lineTo(70, 0); g.lineTo(50, 24); g.lineTo(-50, 24); g.fill(); g.fillRect(-3, -70, 6, 70); g.restore();
+    for (const [x, r] of [[-60, -0.3], [60, 0.3], [0, 0]]) { g.save(); g.translate(x * 1.2, 200); g.rotate(r); g.fillStyle = C.ink; rr(g, -110, -14, 220, 28, 14); g.fill(); g.restore(); }
+    const fl = 1 + Math.sin(t * 7) * 0.06 + Math.sin(t * 11) * 0.04, k = sm(0, 0.6, p); glow(g, 0, 120, 300, C.acc, 0.5 * k);
+    const flame = (s, c) => { g.save(); g.translate(0, 190); g.scale(s * k * (2 - fl), s * k * fl); g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(-90, -10, -80, -110, -30, -160); g.bezierCurveTo(-20, -110, 0, -110, 10, -120); g.bezierCurveTo(20, -170, 40, -200, 30, -240); g.bezierCurveTo(110, -170, 100, -40, 60, -10); g.closePath(); g.fillStyle = c; g.fill(); g.restore(); };
+    flame(1, C.acc); flame(0.55, C.light);
+    const fk = sm(0.5, 1, p); if (fk) { g.save(); g.globalAlpha *= fk; g.fillStyle = C.ink; g.fillRect(-170, 30, 340, 8); for (const x of [-110, 20]) { g.beginPath(); g.ellipse(x + 40, 20, 42, 16, 0, 0, Math.PI * 2); g.fillStyle = C.light; g.fill(); strokeIt(g, C.ink, 5); g.beginPath(); g.moveTo(x, 20); g.lineTo(x - 22, 6); g.lineTo(x - 22, 34); g.closePath(); g.fillStyle = C.light; g.fill(); strokeIt(g, C.ink, 5); }
+      g.translate(-320, 170); g.beginPath(); g.ellipse(0, 0, 70, 34, 0, Math.PI, 0); g.lineTo(70, 16); g.lineTo(-70, 16); g.closePath(); g.fillStyle = C.acc; g.fill(); strokeIt(g, C.ink, 5); g.restore(); }
+  };
+  SC.harvest = (g, w, h, p, t, C) => {   // the harvest is plentiful, the labourers are few (Luke 10:2)
+    g.beginPath(); g.arc(w * 0.3, -h * 0.22, 70, 0, Math.PI * 2); g.fillStyle = C.acc; g.fill(); glow(g, w * 0.3, -h * 0.22, 220, C.acc, 0.35);
+    g.fillStyle = col(C.acc, 0.3); g.fillRect(-w / 2, 40, w, h / 2);
+    for (let row = 0; row < 3; row++) for (let i = 0; i < 16; i++) {
+      const x = -w / 2 + 20 + i * (w / 15) + (row % 2) * 20, base = 140 + row * 70, k = sm(row * 0.15 + i * 0.01, row * 0.15 + 0.5, p), ht = (130 + (i * 37 % 40)) * k, sway = Math.sin(t * 1.4 + i * 0.5 + row) * 10 * k;
+      if (!k) continue; g.beginPath(); g.moveTo(x, base); g.quadraticCurveTo(x, base - ht * 0.6, x + sway, base - ht); strokeIt(g, row === 2 ? C.ink : col(C.ink, 0.6), 5);
+      for (let j = 0; j < 5; j++) for (const d of [-1, 1]) { g.save(); g.translate(x + sway * (1 - j * 0.12), base - ht + j * 14); g.rotate(d * 0.5); g.beginPath(); g.ellipse(d * 8, 0, 9, 5, 0, 0, Math.PI * 2); g.fillStyle = C.acc; g.fill(); g.restore(); }
+    }
+    const lk = sm(0.6, 1, p); for (let i = 0; i < 2; i++) { if (!lk) break; const x = -120 + i * 200 + Math.sin(t * 0.8 + i) * 10; g.save(); g.globalAlpha *= lk; g.translate(x, 90); g.fillStyle = C.ink; g.beginPath(); g.moveTo(-26, 0); g.quadraticCurveTo(-26, -70, 0, -70); g.quadraticCurveTo(26, -70, 26, 0); g.fill(); g.beginPath(); g.arc(0, -94, 20, 0, Math.PI * 2); g.fill(); g.restore(); }
+  };
   // starter idea library, taken from Victor's books (Dec 2026); transcripts add to it
-  const STARTER_IDEAS = { sources: ["God's Purpose for You", 'Be Focused & Valuable', '20 Healing Scriptures for You', 'Your Quiet Time with God', 'Relationship Nuggets (vol. 1)', '7 Christian FAQs (vol. 1)'], items: [
+  const STARTER_IDEAS = { sources: ["God's Purpose for You", 'Be Focused & Valuable', '20 Healing Scriptures for You', 'Your Quiet Time with God', 'Relationship Nuggets (vol. 1)', '7 Christian FAQs (vol. 1)', 'E1 The Abiding Disciple', 'E2 The Heart of a Discipler', 'E3 Sharing Jesus with Strangers', 'E4 The Praying Discipler', 'E5 Persistent Discipleship'], items: [
     ['God knew you before you were born', ['JEREMIAH 1:5'], 'Before I formed you in the womb I knew you', 'hands', ['WOMB', 'FORMED', 'KNEW'], "God's Purpose for You"],
     ['Your purpose is the meaning of your life', ['GENESIS 1:26'], 'Even a grain of sand exists for a purpose. How much more you?', 'path', ['PURPOSE', 'MEANING', 'EXIST'], "God's Purpose for You"],
     ['Seek first the kingdom', ['MATTHEW 6:33'], 'Seek first the kingdom of God and all these things shall be added', 'crown', ['SEEK', 'KINGDOM'], "God's Purpose for You"],
@@ -1949,23 +2033,57 @@ ${text}`, { modelTier: 'default' });
     ['Why Christians go to church: the called-out assembly', ['MATTHEW 16:18'], 'Church, ekklesia, literally means the called-out assembly', 'church', ['CHURCH', 'ASSEMBLY'], '7 Christian FAQs (vol. 1)'],
     ['Why Christians fast', ['DANIEL 10:3'], 'Fasting sets aside the appetite to seek God', 'fasting', ['FAST', 'FASTING', 'APPETITE'], '7 Christian FAQs (vol. 1)'],
     ['Staying spiritual in a toxic environment', ['2 TIMOTHY 3:14'], 'Continue in the things you have learned', 'anchor', ['TOXIC', 'ENVIRONMENT', 'CONTINUE'], '7 Christian FAQs (vol. 1)'],
-    ['Freedom from sin and habits', ['ROMANS 8:2'], 'The law of the Spirit of life has made me free', 'chains', ['FREE', 'HABIT', 'ADDICTION'], '7 Christian FAQs (vol. 1)']
+    ['Freedom from sin and habits', ['ROMANS 8:2'], 'The law of the Spirit of life has made me free', 'chains', ['FREE', 'HABIT', 'ADDICTION'], '7 Christian FAQs (vol. 1)'],
+    ["I am the vine, you are the branches", ["JOHN 15:5"], "Jesus is the vine and you are the branch, and you are in Him", "vine", ["VINE", "BRANCH", "BRANCHES"], "E1 The Abiding Disciple"],
+    ["Oneness with Christ", ["1 CORINTHIANS 6:17"], "Whoever is joined to the Lord becomes one spirit with Him", "vine", ["ONENESS", "JOINED", "IDENTIFICATION"], "E1 The Abiding Disciple"],
+    ["The cross terminates the flesh", ["ROMANS 6:6"], "The cross doesn't refurbish the flesh; the cross terminates the flesh", "cross", ["FLESH", "TERMINATES", "OLD"], "E1 The Abiding Disciple"],
+    ["The Father lifts up the fruitless branch", ["JOHN 15:2"], "He will bear you up and expose you to godly relationships", "vine", ["AIRO", "LIFT", "PRUNE"], "E1 The Abiding Disciple"],
+    ["Abide in His love", ["JOHN 15:9"], "Base your relationship on His love for you, not your love for Him", "heart", ["ABIDE", "ABIDING", "LOVE"], "E1 The Abiding Disciple"],
+    ["You cannot give what you don't have", ["EPHESIANS 3:19"], "When life squeezes you, what comes out is the fullness of God", "heart", ["GIVE", "FULLNESS", "SQUEEZES"], "E1 The Abiding Disciple"],
+    ["Christianity is not a bed of roses", ["JOHN 15:18"], "It is an invitation into work and enduring persecution in love", "mountain", ["PERSECUTION", "SUFFERING", "ROSES"], "E1 The Abiding Disciple"],
+    ["Jesus washed their feet", ["JOHN 13:14"], "Jesus is Lord and King, yet He washed their feet", "basin", ["FEET", "WASH", "SERVANT"], "E2 The Heart of a Discipler"],
+    ["Be a disciple before a discipler", ["1 CORINTHIANS 11:1"], "You lead effectively when you first learn how to follow", "path", ["FOLLOW", "DISCIPLE", "LEAD"], "E2 The Heart of a Discipler"],
+    ["Make disciples who make disciples", ["2 TIMOTHY 2:2"], "Make disciples who make disciples who make disciples", "multiply", ["DISCIPLES", "MULTIPLY", "REPLICATE"], "E2 The Heart of a Discipler"],
+    ["Dig your well in the secret place", ["LUKE 10:42"], "You can't draw water from a well that isn't deep enough", "well", ["WELL", "DIG", "SECRET"], "E2 The Heart of a Discipler"],
+    ["Accountability and vulnerability", ["HEBREWS 10:24"], "Praying for you, at 1 a.m., in the group chat", "chat", ["ACCOUNTABILITY", "VULNERABILITY", "STRUGGLING"], "E2 The Heart of a Discipler"],
+    ["You don't need a special call", ["MATTHEW 28:19"], "God's Word already commanded us to go and make disciples", "world", ["CALLING", "CALL", "COMMANDED"], "E2 The Heart of a Discipler"],
+    ["Let the Holy Spirit be the Teacher", ["JOHN 14:26"], "Sometimes doing nothing is doing something", "dove", ["TEACHER", "HELPER", "SILENCE"], "E2 The Heart of a Discipler"],
+    ["Jesus at the well with a stranger", ["JOHN 4:7"], "Jesus was tired, yet He started a conversation by asking for water", "well", ["SAMARITAN", "STRANGER", "STRANGERS"], "E3 Sharing Jesus with Strangers"],
+    ["From religion to relationship", ["JOHN 17:3"], "Hitting rock bottom, I stopped seeing God as religion", "sunrise", ["RELIGION", "RELATIONSHIP", "BOTTOM"], "E3 Sharing Jesus with Strangers"],
+    ["Refuel at the gas station of God's presence", ["ISAIAH 40:31"], "Your tank is empty, you go to God, He fills your tank", "refuel", ["TANK", "TIRED", "RENEW"], "E3 Sharing Jesus with Strangers"],
+    ["What's the worst that can happen?", ["ROMANS 1:16"], "What if one person comes to know God?", "target", ["WORST", "BOLD", "ASHAMED"], "E3 Sharing Jesus with Strangers"],
+    ["Live fearlessly, He has overcome the world", ["JOHN 16:33"], "Take heart, I have overcome the world", "shield", ["FEARLESS", "OVERCOME", "FEAR"], "E3 Sharing Jesus with Strangers"],
+    ["Prayer and fasting", ["MATTHEW 17:21"], "This kind goes out only by prayer and fasting", "fasting", ["FASTING", "FAST", "PRAYER"], "E4 The Praying Discipler"],
+    ["The spirit is willing, the flesh is weak", ["MATTHEW 26:41"], "We don't lack the will; we lack the power", "chains", ["WILLING", "WEAK", "POWER"], "E4 The Praying Discipler"],
+    ["A prayer routine, not a feeling", ["MARK 1:35"], "If you base discipleship on feelings, you will be inconsistent", "quiettime", ["ROUTINE", "SCHEDULE", "ALARM"], "E4 The Praying Discipler"],
+    ["Jesus went a little farther", ["MATTHEW 26:39"], "You cannot take your disciples beyond where you have been", "path", ["FARTHER", "GETHSEMANE", "BEYOND"], "E4 The Praying Discipler"],
+    ["Pray and do not faint", ["LUKE 18:1"], "Choose to pray instead of fainting", "lamp", ["FAINT", "PERSISTENT", "WIDOW"], "E4 The Praying Discipler"],
+    ["Pray the Lord of the harvest", ["LUKE 10:2"], "Pray for labourers; your disciples are the labourers", "harvest", ["HARVEST", "LABOURERS", "LABORERS"], "E4 The Praying Discipler"],
+    ["Shut the door and pray in secret", ["MATTHEW 6:6"], "God is interested in your secret prayer life", "door", ["SECRET", "RETREAT", "ROOM"], "E4 The Praying Discipler"],
+    ["Come and dine", ["JOHN 21:12"], "He didn't scold them; He made them breakfast", "shorefire", ["BREAKFAST", "DINE", "SHORE"], "E5 Persistent Discipleship"],
+    ["Do you love me? Feed my sheep", ["JOHN 21:17"], "Three denials, three questions: do you love Me?", "sheep", ["LOVE", "SHEEP", "DENIED"], "E5 Persistent Discipleship"],
+    ["Persistent discipleship: remind them of the basics", ["2 PETER 1:12"], "Discipleship is simple in principle but hard in practice", "multiply", ["PERSISTENT", "REMIND", "BASICS"], "E5 Persistent Discipleship"],
+    ["Grow step by step", ["1 PETER 2:2"], "Start with five minutes, then add weight like at the gym", "weights", ["WEIGHT", "MINUTES", "PROGRESSION"], "E5 Persistent Discipleship"],
+    ["Godly community keeps you going", ["HEBREWS 10:25"], "Graduates drift when they don't plug into community", "church", ["COMMUNITY", "DRIFT", "BACKSLIDE"], "E5 Persistent Discipleship"],
+    ["The Holy Spirit is the cheat code", ["JOHN 16:7"], "Disciples should look like Jesus, not like us", "dove", ["HELPER", "COUNSELOR", "BOLDNESS"], "E5 Persistent Discipleship"]
   ].map(([theme, verses, phrase, picture, words, from]) => ({ theme, verses, phrase, picture, words, from })) };
   const SCENES = Object.keys(SC);
   // words that suggest a scene, for when Claude is not planning the reel
   const SCENE_WORDS = {
     sunrise: 'HOPE MORNING MERCIES DAWN SUNRISE RESTORE RESTORATION RESURRECTION RISEN TOMORROW', cross: 'CROSS CALVARY JESUS CHRIST SACRIFICE BLOOD SAVED SALVATION SAVIOUR SAVIOR REDEMPTION GRACE FORGIVEN FORGIVENESS',
     bible: 'BIBLE SCRIPTURE SCRIPTURES WRITTEN STUDY TRUTH VERSE GOSPEL', dove: 'SPIRIT HOLY DOVE PEACE COMFORTER ANOINTING PRESENCE', flame: 'FIRE PASSION REVIVAL BURN BURNING ZEAL PENTECOST',
-    path: 'PATH JOURNEY WALK ROAD STEPS DIRECTION FOLLOW PURPOSE DESTINY', mountain: 'MOUNTAIN MOUNTAINS CHALLENGE OBSTACLE CLIMB GIANT GIANTS DIFFICULT', seed: 'SEED SEEDS GROW GROWTH GROWING FRUIT HARVEST SOW PLANT',
+    path: 'PATH JOURNEY WALK ROAD STEPS DIRECTION FOLLOW PURPOSE DESTINY', mountain: 'MOUNTAIN MOUNTAINS CHALLENGE OBSTACLE CLIMB GIANT GIANTS DIFFICULT', seed: 'SEED SEEDS GROW GROWTH GROWING SOW PLANT MUSTARD',
     lamp: 'LIGHT LAMP DARKNESS DARK SHINE CANDLE PRAY PRAYER PRAYING', heart: 'LOVE HEART LOVED LOVES COMPASSION KINDNESS', storm: 'STORM STORMS FEAR AFRAID ANXIETY WORRY WIND WAVES TROUBLE',
     door: 'DOOR DOORS OPPORTUNITY OPENED ACCESS INVITATION', chains: 'FREE FREEDOM CHAINS BONDAGE ADDICTION DELIVERANCE DELIVERED BROKEN', anchor: 'ANCHOR STEADY STABLE SECURE FIRM',
-    shield: 'PROTECT PROTECTION SHIELD ARMOUR ARMOR DEFEND SAFE SAFETY FAITHFUL', water: 'WATER RIVER THIRST THIRSTY WELL WASH BAPTISM REFRESH', crown: 'KING KINGDOM CROWN REIGN ROYAL THRONE GLORY VICTORY',
-    stars: 'STARS PROMISE PROMISES ABRAHAM DESCENDANTS HEAVEN HEAVENS DREAM', hourglass: 'WAIT WAITING PATIENCE PATIENT SEASON SEASONS', tree: 'ROOT ROOTS ROOTED TREE ABIDE ABIDING VINE BRANCHES',
+    shield: 'PROTECT PROTECTION SHIELD ARMOUR ARMOR DEFEND SAFE SAFETY FAITHFUL', water: 'WATER RIVER THIRSTY BAPTISM REFRESH', crown: 'KING KINGDOM CROWN REIGN ROYAL THRONE GLORY VICTORY',
+    stars: 'STARS PROMISE PROMISES ABRAHAM DESCENDANTS HEAVEN HEAVENS DREAM', hourglass: 'WAIT WAITING PATIENCE PATIENT SEASON SEASONS', tree: 'ROOT ROOTS ROOTED TREE',
     people: 'FAMILY COMMUNITY TOGETHER BROTHERS SISTERS FELLOWSHIP FRIENDS', bread: 'BREAD COMMUNION TABLE FEAST HUNGRY FOOD SUPPER', key: 'KEY KEYS SECRET UNLOCK AUTHORITY',
     world: 'WORLD NATIONS MISSION MISSIONS EARTH EVERYWHERE GLOBAL',
     net: 'NET NETS FISH FISHING FISHERMAN CATCH BOAT SHIP MULTITUDE', hands: 'HANDS HAND HOLD HELD CARE CARES FORMED WOMB', vision: 'VISION PLAN PLANS GOAL GOALS WRITE TABLET LIST', target: 'FOCUS FOCUSED DISTRACTION DISTRACTIONS PRIORITY PRIORITIES TARGET AIM',
     healing: 'HEAL HEALED HEALING HEALTH SICK SICKNESS DISEASE STRIPES WHOLE CURE', quiettime: 'QUIET ALONE SOLITARY DEVOTION JOURNAL EARLY MEDITATE MEDITATION', rings: 'MARRIAGE MARRIED SPOUSE PARTNER HUSBAND WIFE WEDDING RELATIONSHIP COURTSHIP DATING',
-    foundation: 'FOUNDATION ROCK BUILD BUILT HOUSE SURE SOLID', fasting: 'FAST FASTING HUNGER APPETITE', church: 'CHURCH ASSEMBLY GATHERING GATHER CONGREGATION SERVICE', sheep: 'SHEEP LAMB LAMBS SHEPHERD FLOCK FEED', eagle: 'EAGLE EAGLES WINGS SOAR FLY', ladder: 'LADDER BUSY BUSYNESS WALL SUCCESS CAREER'
+    foundation: 'FOUNDATION ROCK BUILD BUILT HOUSE SURE SOLID', fasting: 'FAST FASTING HUNGER APPETITE', church: 'CHURCH ASSEMBLY GATHERING GATHER CONGREGATION SERVICE', sheep: 'SHEEP LAMB LAMBS SHEPHERD FLOCK FEED', eagle: 'EAGLE EAGLES WINGS SOAR FLY', ladder: 'LADDER BUSY BUSYNESS WALL SUCCESS CAREER',
+    vine: 'VINE BRANCH BRANCHES ABIDE ABIDING PRUNE PRUNING VINEDRESSER GRAPES FRUITFUL', basin: 'WASH WASHING FEET SERVE SERVANT SERVING TOWEL HUMBLE', well: 'WELL SAMARITAN THIRST DIG DIGGING BUCKET', refuel: 'RENEW STRENGTH TIRED WEARY EMPTY TANK FILLED REFILL', chat: 'ACCOUNTABILITY GROUPCHAT TEXT TEXTED MESSAGE VULNERABLE VULNERABILITY',
+    multiply: 'DISCIPLE DISCIPLES DISCIPLER DISCIPLESHIP MULTIPLY REPLICATE FAITHFUL', weights: 'WEIGHT WEIGHTS PROGRESS PROGRESSION GRADUALLY MUSCLE TRAINING', shorefire: 'BREAKFAST DINE SHORE COALS', harvest: 'HARVEST LABOURERS LABORERS FIELD FIELDS REAP'
   };
   const WORD2SCENE = {}; for (const [k, v] of Object.entries(SCENE_WORDS)) for (const w of v.split(' ')) WORD2SCENE[w] ||= k;
   function addSceneWords(map) { for (const [w, k] of Object.entries(map || {})) if (SC[k]) WORD2SCENE[String(w).toUpperCase()] ||= k; }
@@ -2675,7 +2793,8 @@ ioRestore();
 
 /* ---------- reel idea library ---------- */
 let IDEAS = null; try { IDEAS = JSON.parse(LS.get('cf-ideas') || 'null'); } catch (e) { IDEAS = null; }
-if (!IDEAS) IDEAS = JSON.parse(JSON.stringify(Reel.STARTER_IDEAS));   // starts with the themes from Victor's books
+if (!IDEAS) IDEAS = JSON.parse(JSON.stringify(Reel.STARTER_IDEAS));   // starts with the themes from Victor's books and episodes
+else if (!LS.get('cf-ideas-cleared')) { const have = new Set((IDEAS.items || []).map(i => i.theme)); IDEAS.items = [...(IDEAS.items || []), ...Reel.STARTER_IDEAS.items.filter(i => !have.has(i.theme))]; IDEAS.sources = [...new Set([...(IDEAS.sources || []), ...Reel.STARTER_IDEAS.sources])]; }   // built-in ideas added in app updates reach everyone
 function ideasShow() {
   const n = IDEAS && IDEAS.items ? IDEAS.items.length : 0;
   $('#idsum').textContent = n ? `${n} ideas saved` : 'Teach the app your themes from past transcripts';
@@ -2703,8 +2822,8 @@ $('#idi').addEventListener('change', async e => {
   try { const j = JSON.parse(await f.text()); if (!Array.isArray(j.items)) throw 0; const cur = IDEAS && IDEAS.items ? IDEAS : { items: [], sources: [] }; cur.items = [...cur.items, ...j.items.filter(i => i && i.theme).map(i => ({ theme: String(i.theme), verses: (i.verses || []).map(String), phrase: String(i.phrase || ''), picture: Reel.SCENES.includes(i.picture) ? i.picture : '', words: (i.words || []).map(String), from: String(i.from || '') }))].slice(-600); cur.sources = [...new Set([...(cur.sources || []), ...(j.sources || [])])]; IDEAS = cur; ideasSave(); ideasShow(); $('#ids').textContent = `Loaded. The library has ${IDEAS.items.length} ideas.`; }
   catch (err) { $('#ids').textContent = 'That file is not a reel idea library.'; }
 });
-$('#idb').addEventListener('click', () => { const have = new Set((IDEAS.items || []).map(i => i.theme)); IDEAS.items = [...(IDEAS.items || []), ...Reel.STARTER_IDEAS.items.filter(i => !have.has(i.theme))]; IDEAS.sources = [...new Set([...(IDEAS.sources || []), ...Reel.STARTER_IDEAS.sources])]; ideasSave(); ideasShow(); $('#ids').textContent = 'Added the ideas from your books.'; });
-$('#idc').addEventListener('click', () => { IDEAS = { items: [], sources: [] }; ideasSave(); ideasShow(); $('#ids').textContent = 'Library cleared.'; });
+$('#idb').addEventListener('click', () => { const have = new Set((IDEAS.items || []).map(i => i.theme)); IDEAS.items = [...(IDEAS.items || []), ...Reel.STARTER_IDEAS.items.filter(i => !have.has(i.theme))]; IDEAS.sources = [...new Set([...(IDEAS.sources || []), ...Reel.STARTER_IDEAS.sources])]; LS.del('cf-ideas-cleared'); ideasSave(); ideasShow(); $('#ids').textContent = 'Added the built-in ideas from your books and episodes.'; });
+$('#idc').addEventListener('click', () => { IDEAS = { items: [], sources: [] }; LS.set('cf-ideas-cleared', '1'); ideasSave(); ideasShow(); $('#ids').textContent = 'Library cleared.'; });
 ideasShow();
 async function loadLong(f, info, dur) {
   const bar = f.el.querySelector('.prog i'), meta = f.el.querySelector('.meta'), sr = MOBILE ? 32000 : info.kind === 'wav' && (info.sr === 44100 || info.sr === 48000) ? info.sr : 44100;

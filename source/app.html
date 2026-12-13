@@ -145,8 +145,8 @@ html{-webkit-text-size-adjust:100%;touch-action:manipulation}
 
 <section class="band"><div class="wrap">
   <details class="fold" id="ideas"><summary><h2>Reel idea library</h2><span class="meta" id="idsum">Teach the app your themes from past transcripts</span></summary>
-  <p style="margin-top:14px;max-width:46em">It starts with the themes from your books (God's Purpose for You, Be Focused &amp; Valuable, 20 Healing Scriptures, Your Quiet Time with God, Relationship Nuggets, 7 Christian FAQs). Add transcripts of past episodes (.txt, .srt, .vtt or .json, as many as you like). Claude reads them once and keeps a short list of your recurring themes, the verses you use, lines you are known for, and the picture that suits each one. When it plans a reel it draws on this list, and the app learns your words for its pictures. The list stays on this device; save it as a file to share it with your team.</p>
-  <div class="bar"><label class="btn" for="idf">Add transcripts</label><button class="btn ghost" id="idb">Add ideas from my books</button><input id="idf" type="file" multiple accept=".txt,.md,.srt,.vtt,.json,text/plain" hidden>
+  <p style="margin-top:14px;max-width:46em">It comes with the themes from your books (God's Purpose for You, Be Focused &amp; Valuable, 20 Healing Scriptures, Your Quiet Time with God, Relationship Nuggets, 7 Christian FAQs) and the Discipleship Series episodes built in, for everyone who uses the app. Add transcripts of past episodes (.txt, .srt, .vtt or .json, as many as you like). Claude reads them once and keeps a short list of your recurring themes, the verses you use, lines you are known for, and the picture that suits each one. When it plans a reel it draws on this list, and the app learns your words for its pictures. Transcripts you add here stay on this device only; save the library as a file to share them with your team.</p>
+  <div class="bar"><label class="btn" for="idf">Add transcripts</label><button class="btn ghost" id="idb">Add the built-in ideas</button><input id="idf" type="file" multiple accept=".txt,.md,.srt,.vtt,.json,text/plain" hidden>
   <button class="btn ghost" id="idx" hidden>Save library file</button><label class="btn ghost" for="idi">Load library file</label><input id="idi" type="file" accept=".json,application/json" hidden><button class="btn ghost" id="idc" hidden>Clear library</button></div>
   <div class="prog" id="idp" hidden><i></i></div><div class="status" id="ids" aria-live="polite"></div>
   <div class="idl" id="idlist"></div></details>
@@ -548,7 +548,8 @@ ioRestore();
 
 /* ---------- reel idea library ---------- */
 let IDEAS = null; try { IDEAS = JSON.parse(LS.get('cf-ideas') || 'null'); } catch (e) { IDEAS = null; }
-if (!IDEAS) IDEAS = JSON.parse(JSON.stringify(Reel.STARTER_IDEAS));   // starts with the themes from Victor's books
+if (!IDEAS) IDEAS = JSON.parse(JSON.stringify(Reel.STARTER_IDEAS));   // starts with the themes from Victor's books and episodes
+else if (!LS.get('cf-ideas-cleared')) { const have = new Set((IDEAS.items || []).map(i => i.theme)); IDEAS.items = [...(IDEAS.items || []), ...Reel.STARTER_IDEAS.items.filter(i => !have.has(i.theme))]; IDEAS.sources = [...new Set([...(IDEAS.sources || []), ...Reel.STARTER_IDEAS.sources])]; }   // built-in ideas added in app updates reach everyone
 function ideasShow() {
   const n = IDEAS && IDEAS.items ? IDEAS.items.length : 0;
   $('#idsum').textContent = n ? `${n} ideas saved` : 'Teach the app your themes from past transcripts';
@@ -576,8 +577,8 @@ $('#idi').addEventListener('change', async e => {
   try { const j = JSON.parse(await f.text()); if (!Array.isArray(j.items)) throw 0; const cur = IDEAS && IDEAS.items ? IDEAS : { items: [], sources: [] }; cur.items = [...cur.items, ...j.items.filter(i => i && i.theme).map(i => ({ theme: String(i.theme), verses: (i.verses || []).map(String), phrase: String(i.phrase || ''), picture: Reel.SCENES.includes(i.picture) ? i.picture : '', words: (i.words || []).map(String), from: String(i.from || '') }))].slice(-600); cur.sources = [...new Set([...(cur.sources || []), ...(j.sources || [])])]; IDEAS = cur; ideasSave(); ideasShow(); $('#ids').textContent = `Loaded. The library has ${IDEAS.items.length} ideas.`; }
   catch (err) { $('#ids').textContent = 'That file is not a reel idea library.'; }
 });
-$('#idb').addEventListener('click', () => { const have = new Set((IDEAS.items || []).map(i => i.theme)); IDEAS.items = [...(IDEAS.items || []), ...Reel.STARTER_IDEAS.items.filter(i => !have.has(i.theme))]; IDEAS.sources = [...new Set([...(IDEAS.sources || []), ...Reel.STARTER_IDEAS.sources])]; ideasSave(); ideasShow(); $('#ids').textContent = 'Added the ideas from your books.'; });
-$('#idc').addEventListener('click', () => { IDEAS = { items: [], sources: [] }; ideasSave(); ideasShow(); $('#ids').textContent = 'Library cleared.'; });
+$('#idb').addEventListener('click', () => { const have = new Set((IDEAS.items || []).map(i => i.theme)); IDEAS.items = [...(IDEAS.items || []), ...Reel.STARTER_IDEAS.items.filter(i => !have.has(i.theme))]; IDEAS.sources = [...new Set([...(IDEAS.sources || []), ...Reel.STARTER_IDEAS.sources])]; LS.del('cf-ideas-cleared'); ideasSave(); ideasShow(); $('#ids').textContent = 'Added the built-in ideas from your books and episodes.'; });
+$('#idc').addEventListener('click', () => { IDEAS = { items: [], sources: [] }; LS.set('cf-ideas-cleared', '1'); ideasSave(); ideasShow(); $('#ids').textContent = 'Library cleared.'; });
 ideasShow();
 async function loadLong(f, info, dur) {
   const bar = f.el.querySelector('.prog i'), meta = f.el.querySelector('.meta'), sr = MOBILE ? 32000 : info.kind === 'wav' && (info.sr === 44100 || info.sr === 48000) ? info.sr : 44100;

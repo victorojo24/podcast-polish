@@ -1,5 +1,5 @@
-// CharisFolks Podcast Polish service worker. Version dd26c900ab
-const SHELL = 'cf-shell-dd26c900ab', MODELS = 'cf-models', FONTS = 'cf-fonts';
+// CharisFolks Podcast Polish service worker. Version 642b50aa87
+const SHELL = 'cf-shell-642b50aa87', MODELS = 'cf-models', FONTS = 'cf-fonts';
 const PRE = ['./', 'index.html', 'lame.min.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(SHELL).then(c => c.addAll(PRE))));
 self.addEventListener('activate', e => e.waitUntil((async () => {
