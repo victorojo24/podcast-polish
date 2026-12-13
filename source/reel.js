@@ -1316,8 +1316,49 @@ ${text}`, { modelTier: 'default' });
     }
     const lk = sm(0.6, 1, p); for (let i = 0; i < 2; i++) { if (!lk) break; const x = -120 + i * 200 + Math.sin(t * 0.8 + i) * 10; g.save(); g.globalAlpha *= lk; g.translate(x, 90); g.fillStyle = C.ink; g.beginPath(); g.moveTo(-26, 0); g.quadraticCurveTo(-26, -70, 0, -70); g.quadraticCurveTo(26, -70, 26, 0); g.fill(); g.beginPath(); g.arc(0, -94, 20, 0, Math.PI * 2); g.fill(); g.restore(); }
   };
+  // scenes from "Lessons from the Early Christians: Boldness" (Acts 2-4)
+  SC.gate = (g, w, h, p, t, C) => {   // rise up and walk (Acts 3:6-8)
+    g.fillStyle = C.ink; g.fillRect(-300, -100, 70, 330); g.fillRect(230, -100, 70, 330); g.beginPath(); g.moveTo(-300, -100); g.arc(0, -100, 300, Math.PI, 0); g.lineTo(230, -100); g.arc(0, -100, 230, 0, Math.PI, true); g.closePath(); g.fill();
+    glow(g, 0, -100, 300, C.acc, 0.45 * p); g.fillStyle = col(C.ink, 0.3); g.fillRect(-w / 2, 220, w, h / 2 - 220);
+    const up = sm(0.35, 1, p), x = 0, base = 220, hy = base - 150 - 120 * up;
+    g.save(); g.fillStyle = C.acc;   // the man rising from the ground
+    g.beginPath(); g.arc(x, hy - 40, 34, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.moveTo(x - 46, hy); g.quadraticCurveTo(x, hy - 20, x + 46, hy); g.lineTo(x + 40, base - 70 * (1 - up) - 20); g.lineTo(x - 40, base - 70 * (1 - up) - 20); g.closePath(); g.fill();
+    g.strokeStyle = C.acc; g.lineWidth = 22; g.lineCap = 'round'; for (const d of [-1, 1]) { g.beginPath(); g.moveTo(x + d * 22, base - 70 * (1 - up) - 30); g.lineTo(x + d * (22 + 50 * (1 - up)), base - 10); g.stroke(); }
+    g.beginPath(); g.moveTo(x - 40, hy + 10); g.lineTo(x - 120, hy - 30 - 40 * up); g.stroke(); g.restore();
+    const hk = sm(0, 0.4, p); g.save(); g.globalAlpha *= hk; g.translate(x - 150, hy - 50 - 40 * up); g.fillStyle = C.light; g.beginPath(); g.ellipse(0, 0, 40, 26, -0.5, 0, Math.PI * 2); g.fill(); strokeIt(g, C.ink, 6); g.beginPath(); g.moveTo(-30, 10); g.lineTo(-160, 60); strokeIt(g, C.light, 30); g.restore();
+    if (up >= 1) rays(g, x, hy - 40, 60, 100 + 10 * Math.sin(t * 3), 10, t * 0.2, C.light, 0.6);
+  };
+  SC.pentecost = (g, w, h, p, t, C) => {   // tongues of fire, the rushing wind (Acts 2:1-4)
+    for (let i = 0; i < 3; i++) { const k = sm(0, 0.6, p); g.beginPath(); for (let x = -w / 2; x < w / 2; x += 16) g.lineTo(x, -230 + i * 40 + Math.sin(x / 80 + t * 2 + i) * 14); g.globalAlpha = 0.35 * k; strokeIt(g, C.ink, 6); } g.globalAlpha = 1;
+    const xs = [-330, -165, 0, 165, 330];
+    xs.forEach((x, i) => { const bob = Math.sin(t * 1.5 + i) * 3; g.save(); g.translate(x, 230 + bob); g.fillStyle = C.ink; g.beginPath(); g.moveTo(-60, 0); g.quadraticCurveTo(-60, -140, 0, -140); g.quadraticCurveTo(60, -140, 60, 0); g.fill(); g.beginPath(); g.arc(0, -185, 42, 0, Math.PI * 2); g.fill();
+      const fk = sm(0.25 + i * 0.1, 0.55 + i * 0.1, p); if (fk) { const fl = 1 + Math.sin(t * 8 + i) * 0.08; glow(g, 0, -280, 90, C.acc, 0.6 * fk); g.translate(0, -240); g.scale(fk * (2 - fl) * 0.5, fk * fl * 0.5); g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(-60, -10, -50, -90, 0, -150); g.bezierCurveTo(50, -90, 60, -10, 0, 0); g.fillStyle = C.acc; g.fill(); g.beginPath(); g.moveTo(0, -8); g.bezierCurveTo(-26, -14, -22, -60, 0, -90); g.bezierCurveTo(22, -60, 26, -14, 0, -8); g.fillStyle = C.light; g.fill(); }
+      g.restore(); });
+  };
+  SC.megaphone = (g, w, h, p, t, C) => {   // we cannot but speak what we have seen and heard (Acts 4:20)
+    g.save(); g.translate(-120, 40); g.rotate(-0.12); g.fillStyle = C.acc; g.beginPath(); g.moveTo(-160, -50); g.lineTo(60, -150); g.lineTo(60, 150); g.lineTo(-160, 50); g.closePath(); g.fill(); g.fillStyle = C.ink; rr(g, -210, -60, 60, 120, 16); g.fill(); g.beginPath(); g.ellipse(60, 0, 30, 150, 0, 0, Math.PI * 2); g.fillStyle = C.ink; g.fill(); g.fillRect(-150, 40, 30, 110);
+    for (let i = 0; i < 4; i++) { const q = ((t * 0.8 + i / 4) % 1) * sm(0.2, 0.6, p); g.beginPath(); g.arc(80, 0, 80 + 300 * q, -0.6, 0.6); g.globalAlpha = (1 - q); strokeIt(g, C.ink === C.light ? C.light : C.acc, 14); } g.restore();
+  };
+  SC.coffee = (g, w, h, p, t, C) => {   // kindness opens the door: a free coffee (The Ember)
+    g.fillStyle = col(C.ink, 0.25); g.beginPath(); g.ellipse(0, 230, 260, 40, 0, 0, Math.PI * 2); g.fill();
+    const k = sm(0, 0.6, p); g.save(); g.translate(0, 40 + (1 - k) * 40);
+    g.fillStyle = C.light; g.beginPath(); g.moveTo(-170, -120); g.lineTo(170, -120); g.quadraticCurveTo(160, 170, 0, 180); g.quadraticCurveTo(-160, 170, -170, -120); g.fill(); strokeIt(g, C.ink, 10);
+    g.beginPath(); g.arc(190, 0, 60, -1.3, 1.3); strokeIt(g, C.ink, 22);
+    g.beginPath(); g.ellipse(0, -120, 170, 40, 0, 0, Math.PI * 2); g.fillStyle = '#7a4a2a'; g.fill(); strokeIt(g, C.ink, 10);
+    const hk = sm(0.4, 0.9, p); g.save(); g.translate(0, -120); g.scale(hk, hk * 0.24); g.beginPath(); g.moveTo(0, 60); g.bezierCurveTo(-130, -10, -90, -110, 0, -50); g.bezierCurveTo(90, -110, 130, -10, 0, 60); g.fillStyle = '#f6e7d6'; g.fill(); g.restore(); g.restore();
+    for (let i = 0; i < 3; i++) { g.save(); g.globalAlpha *= p * (0.35 + 0.3 * Math.sin(t * 1.5 + i)); g.beginPath(); const x = -60 + i * 60; g.moveTo(x, -110); g.bezierCurveTo(x - 30, -170, x + 30, -210, x, -270 - 10 * Math.sin(t + i)); strokeIt(g, C.ink, 8); g.restore(); }
+  };
+  SC.jail = (g, w, h, p, t, C) => {   // jailed and warned, yet they spoke boldly (Acts 4)
+    const o = sm(0.35, 1, p); glow(g, 0, 0, 340, C.acc, 0.5 * o); g.fillStyle = col(C.acc, 0.35 * o); g.fillRect(-180, -240, 360, 480);
+    rays(g, 0, 0, 60, 200, 12, t * 0.1, C.light, 0.5 * o);
+    g.fillStyle = C.ink; g.fillRect(-w / 2, -260, w, 30); g.fillRect(-w / 2, 230, w, 30);
+    for (let i = -6; i <= 6; i++) { const x = i * 70, inDoor = Math.abs(x) < 180; if (inDoor) continue; g.fillRect(x - 9, -240, 18, 480); }
+    g.save(); g.translate(-180, 0); g.scale(1 - 0.85 * o, 1); for (let i = 0; i < 5; i++) { g.fillRect(20 + i * 70 - 9, -240, 18, 480); } g.fillRect(0, -40, 360, 18); g.restore();
+    const ck = sm(0.1, 0.4, p); g.save(); g.translate(0, -40); g.globalAlpha *= 1 - o; g.fillStyle = C.acc; rr(g, -30, -20, 60, 60, 10); g.fill(); g.beginPath(); g.arc(0, -20, 22, Math.PI, 0); strokeIt(g, C.acc, 10); g.restore();
+  };
   // starter idea library, taken from Victor's books (Dec 2026); transcripts add to it
-  const STARTER_IDEAS = { sources: ["God's Purpose for You", 'Be Focused & Valuable', '20 Healing Scriptures for You', 'Your Quiet Time with God', 'Relationship Nuggets (vol. 1)', '7 Christian FAQs (vol. 1)', 'E1 The Abiding Disciple', 'E2 The Heart of a Discipler', 'E3 Sharing Jesus with Strangers', 'E4 The Praying Discipler', 'E5 Persistent Discipleship'], items: [
+  const STARTER_IDEAS = { sources: ["God's Purpose for You", 'Be Focused & Valuable', '20 Healing Scriptures for You', 'Your Quiet Time with God', 'Relationship Nuggets (vol. 1)', '7 Christian FAQs (vol. 1)', 'E1 The Abiding Disciple', 'E2 The Heart of a Discipler', 'E3 Sharing Jesus with Strangers', 'E4 The Praying Discipler', 'E5 Persistent Discipleship', 'Lessons from the Early Christians: Boldness'], items: [
     ['God knew you before you were born', ['JEREMIAH 1:5'], 'Before I formed you in the womb I knew you', 'hands', ['WOMB', 'FORMED', 'KNEW'], "God's Purpose for You"],
     ['Your purpose is the meaning of your life', ['GENESIS 1:26'], 'Even a grain of sand exists for a purpose. How much more you?', 'path', ['PURPOSE', 'MEANING', 'EXIST'], "God's Purpose for You"],
     ['Seek first the kingdom', ['MATTHEW 6:33'], 'Seek first the kingdom of God and all these things shall be added', 'crown', ['SEEK', 'KINGDOM'], "God's Purpose for You"],
@@ -1383,17 +1424,29 @@ ${text}`, { modelTier: 'default' });
     ["Persistent discipleship: remind them of the basics", ["2 PETER 1:12"], "Discipleship is simple in principle but hard in practice", "multiply", ["PERSISTENT", "REMIND", "BASICS"], "E5 Persistent Discipleship"],
     ["Grow step by step", ["1 PETER 2:2"], "Start with five minutes, then add weight like at the gym", "weights", ["WEIGHT", "MINUTES", "PROGRESSION"], "E5 Persistent Discipleship"],
     ["Godly community keeps you going", ["HEBREWS 10:25"], "Graduates drift when they don't plug into community", "church", ["COMMUNITY", "DRIFT", "BACKSLIDE"], "E5 Persistent Discipleship"],
-    ["The Holy Spirit is the cheat code", ["JOHN 16:7"], "Disciples should look like Jesus, not like us", "dove", ["HELPER", "COUNSELOR", "BOLDNESS"], "E5 Persistent Discipleship"]
+    ["The Holy Spirit is the cheat code", ["JOHN 16:7"], "Disciples should look like Jesus, not like us", "dove", ["HELPER", "COUNSELOR", "BOLDNESS"], "E5 Persistent Discipleship"],
+    ["From timid to bold", ["ACTS 2:4"], "Peter was a normal person; the Holy Spirit made the difference", "pentecost", ["TIMID", "BOLD", "FILLED"], "Lessons from the Early Christians: Boldness"],
+    ["Yield to the Holy Spirit", ["ACTS 4:31"], "Let go and let the Holy Spirit guide your words", "dove", ["YIELD", "ALLOW", "GUIDE"], "Lessons from the Early Christians: Boldness"],
+    ["Die to your reputation", ["GALATIANS 2:20"], "I want my reputation to scream Jesus", "cross", ["REPUTATION", "THINK", "SELF"], "Lessons from the Early Christians: Boldness"],
+    ["Fear is bigger than the moment", ["2 TIMOTHY 1:7"], "The worst that happens: they disagree and walk away", "megaphone", ["FEAR", "AFRAID", "WORST"], "Lessons from the Early Christians: Boldness"],
+    ["Share your testimony", ["MARK 5:19"], "I may not know much, but I know what Jesus did in me", "megaphone", ["TESTIMONY", "STORY", "SHARE"], "Lessons from the Early Christians: Boldness"],
+    ["Rise up and walk", ["ACTS 3:6"], "Such as I have, I give you: in Jesus' name, rise up and walk", "gate", ["RISE", "WALK", "CRIPPLED"], "Lessons from the Early Christians: Boldness"],
+    ["Bold but not proud", ["ACTS 3:12"], "Why look at us, as if by our own power he walks?", "gate", ["PROUD", "PRIDE", "GLORY"], "Lessons from the Early Christians: Boldness"],
+    ["From self-conscious to Jesus-conscious", ["COLOSSIANS 3:2"], "Move from being self-conscious to being Jesus-conscious", "target", ["CONSCIOUS", "CONSCIOUSNESS"], "Lessons from the Early Christians: Boldness"],
+    ["We cannot but speak", ["ACTS 4:20"], "You can't speak of what you've seen if you've seen nothing", "megaphone", ["SEEN", "HEARD", "SPEAK"], "Lessons from the Early Christians: Boldness"],
+    ["Pray for loved ones", ["1 TIMOTHY 2:1"], "I prayed for my dad two years; now he's on fire for Jesus", "lamp", ["DAD", "FAMILY", "LOVED"], "Lessons from the Early Christians: Boldness"],
+    ["Kindness invites, pride pushes away", ["1 CORINTHIANS 8:1"], "A free coffee opens the door to why: Jesus", "coffee", ["KINDNESS", "KIND", "INVITE"], "Lessons from the Early Christians: Boldness"],
+    ["Plant the seed anyway", ["1 CORINTHIANS 3:6"], "Even if they walk away, you still planted the seed", "seed", ["SEED", "PLANT", "RECEPTIVE"], "Lessons from the Early Christians: Boldness"]
   ].map(([theme, verses, phrase, picture, words, from]) => ({ theme, verses, phrase, picture, words, from })) };
   const SCENES = Object.keys(SC);
   // words that suggest a scene, for when Claude is not planning the reel
   const SCENE_WORDS = {
     sunrise: 'HOPE MORNING MERCIES DAWN SUNRISE RESTORE RESTORATION RESURRECTION RISEN TOMORROW', cross: 'CROSS CALVARY JESUS CHRIST SACRIFICE BLOOD SAVED SALVATION SAVIOUR SAVIOR REDEMPTION GRACE FORGIVEN FORGIVENESS',
-    bible: 'BIBLE SCRIPTURE SCRIPTURES WRITTEN STUDY TRUTH VERSE GOSPEL', dove: 'SPIRIT HOLY DOVE PEACE COMFORTER ANOINTING PRESENCE', flame: 'FIRE PASSION REVIVAL BURN BURNING ZEAL PENTECOST',
+    bible: 'BIBLE SCRIPTURE SCRIPTURES WRITTEN STUDY TRUTH VERSE GOSPEL', dove: 'SPIRIT HOLY DOVE PEACE COMFORTER ANOINTING PRESENCE', flame: 'FIRE PASSION REVIVAL BURN BURNING ZEAL',
     path: 'PATH JOURNEY WALK ROAD STEPS DIRECTION FOLLOW PURPOSE DESTINY', mountain: 'MOUNTAIN MOUNTAINS CHALLENGE OBSTACLE CLIMB GIANT GIANTS DIFFICULT', seed: 'SEED SEEDS GROW GROWTH GROWING SOW PLANT MUSTARD',
     lamp: 'LIGHT LAMP DARKNESS DARK SHINE CANDLE PRAY PRAYER PRAYING', heart: 'LOVE HEART LOVED LOVES COMPASSION KINDNESS', storm: 'STORM STORMS FEAR AFRAID ANXIETY WORRY WIND WAVES TROUBLE',
     door: 'DOOR DOORS OPPORTUNITY OPENED ACCESS INVITATION', chains: 'FREE FREEDOM CHAINS BONDAGE ADDICTION DELIVERANCE DELIVERED BROKEN', anchor: 'ANCHOR STEADY STABLE SECURE FIRM',
-    shield: 'PROTECT PROTECTION SHIELD ARMOUR ARMOR DEFEND SAFE SAFETY FAITHFUL', water: 'WATER RIVER THIRSTY BAPTISM REFRESH', crown: 'KING KINGDOM CROWN REIGN ROYAL THRONE GLORY VICTORY',
+    shield: 'PROTECT PROTECTION SHIELD ARMOUR ARMOR DEFEND SAFE SAFETY FAITHFUL', water: 'WATER RIVER THIRSTY REFRESH', crown: 'KING KINGDOM CROWN REIGN ROYAL THRONE GLORY VICTORY',
     stars: 'STARS PROMISE PROMISES ABRAHAM DESCENDANTS HEAVEN HEAVENS DREAM', hourglass: 'WAIT WAITING PATIENCE PATIENT SEASON SEASONS', tree: 'ROOT ROOTS ROOTED TREE',
     people: 'FAMILY COMMUNITY TOGETHER BROTHERS SISTERS FELLOWSHIP FRIENDS', bread: 'BREAD COMMUNION TABLE FEAST HUNGRY FOOD SUPPER', key: 'KEY KEYS SECRET UNLOCK AUTHORITY',
     world: 'WORLD NATIONS MISSION MISSIONS EARTH EVERYWHERE GLOBAL',
@@ -1401,7 +1454,8 @@ ${text}`, { modelTier: 'default' });
     healing: 'HEAL HEALED HEALING HEALTH SICK SICKNESS DISEASE STRIPES WHOLE CURE', quiettime: 'QUIET ALONE SOLITARY DEVOTION JOURNAL EARLY MEDITATE MEDITATION', rings: 'MARRIAGE MARRIED SPOUSE PARTNER HUSBAND WIFE WEDDING RELATIONSHIP COURTSHIP DATING',
     foundation: 'FOUNDATION ROCK BUILD BUILT HOUSE SURE SOLID', fasting: 'FAST FASTING HUNGER APPETITE', church: 'CHURCH ASSEMBLY GATHERING GATHER CONGREGATION SERVICE', sheep: 'SHEEP LAMB LAMBS SHEPHERD FLOCK FEED', eagle: 'EAGLE EAGLES WINGS SOAR FLY', ladder: 'LADDER BUSY BUSYNESS WALL SUCCESS CAREER',
     vine: 'VINE BRANCH BRANCHES ABIDE ABIDING PRUNE PRUNING VINEDRESSER GRAPES FRUITFUL', basin: 'WASH WASHING FEET SERVE SERVANT SERVING TOWEL HUMBLE', well: 'WELL SAMARITAN THIRST DIG DIGGING BUCKET', refuel: 'RENEW STRENGTH TIRED WEARY EMPTY TANK FILLED REFILL', chat: 'ACCOUNTABILITY GROUPCHAT TEXT TEXTED MESSAGE VULNERABLE VULNERABILITY',
-    multiply: 'DISCIPLE DISCIPLES DISCIPLER DISCIPLESHIP MULTIPLY REPLICATE FAITHFUL', weights: 'WEIGHT WEIGHTS PROGRESS PROGRESSION GRADUALLY MUSCLE TRAINING', shorefire: 'BREAKFAST DINE SHORE COALS', harvest: 'HARVEST LABOURERS LABORERS FIELD FIELDS REAP'
+    multiply: 'DISCIPLE DISCIPLES DISCIPLER DISCIPLESHIP MULTIPLY REPLICATE FAITHFUL', weights: 'WEIGHT WEIGHTS PROGRESS PROGRESSION GRADUALLY MUSCLE TRAINING', shorefire: 'BREAKFAST DINE SHORE COALS', harvest: 'HARVEST LABOURERS LABORERS FIELD FIELDS REAP',
+    gate: 'RISE WALK CRIPPLED LAME BEAUTIFUL', pentecost: 'PENTECOST TONGUES BAPTISM BAPTIZED FILLED', megaphone: 'BOLD BOLDNESS BOLDLY SPEAK PREACH PREACHED PROCLAIM UNASHAMED ASHAMED', coffee: 'COFFEE KIND KINDNESS GENEROUS WARMTH', jail: 'JAIL PRISON PRISONER CAPTIVE THREATENED WARNED'
   };
   const WORD2SCENE = {}; for (const [k, v] of Object.entries(SCENE_WORDS)) for (const w of v.split(' ')) WORD2SCENE[w] ||= k;
   function addSceneWords(map) { for (const [w, k] of Object.entries(map || {})) if (SC[k]) WORD2SCENE[String(w).toUpperCase()] ||= k; }
