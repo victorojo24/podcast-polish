@@ -63,6 +63,7 @@ input[type=range]{width:100%;accent-color:var(--pink)}
 audio{width:100%}
 .err{color:var(--pink);font-weight:600}
 .reel{margin-top:22px;border-top:1px solid var(--line);padding-top:18px}
+.tx{margin-top:22px;border-top:1px solid var(--line);padding-top:14px}.tx h3 small{font:500 14px Inter;color:var(--soft);margin-left:8px}
 .reel h3 small{font:500 14px Inter;color:var(--soft);margin-left:8px}
 .hls{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:12px;margin-top:12px}
 .hl{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--bg);cursor:pointer;text-align:left;font:inherit;color:inherit}
@@ -717,6 +718,7 @@ function render(f) {
     </div>
   </div>
   <div class="players" hidden><div><p>Before</p><audio controls preload="none"></audio></div><div><p>After</p><audio controls preload="none"></audio></div></div>
+  <div class="tx"></div>
   <div class="reel"></div>`;
   f.el.querySelector('h3').textContent = f.file.name;
   const q = id => f.el.querySelector('#' + f.id + id);
@@ -876,6 +878,14 @@ function reelPanel(f) {
   const q = s => R.querySelector('#' + id + s), st = R.querySelector('.status'), prog = R.querySelector('.prog'), bar = prog.querySelector('i');
   const views = new Map();
   const src = () => { const d = f.y || f.x, tag = f.y ? 'polished' : 'original'; if (!f.long) return { x: d, sr: f.sr, tag }; if (!views.has(d)) views.set(d, new View(d, () => refresh())); return { x: views.get(d), sr: f.sr, tag }; };
+  // one transcript per file and audio version, shared by the Transcript section and the reels
+  const getT = async prog => {
+    const { x, sr, tag } = src(); if (f.T && f.Tsrc === tag) return f.T;
+    if (f.Tp && f.Tptag === tag) { prog('Already writing down the words', 0.5); return f.Tp; }
+    f.Tptag = tag;
+    f.Tp = Reel.transcribe(x, sr, prog).then(T => { f.Tp = null; if (f.T !== T) { f.V = null; f.tov = {}; } T.words = Reel.applyGlossary(T.words, gloss()); f.T = T; f.Tsrc = tag; return T; }, e => { f.Tp = null; throw e; });
+    return f.Tp;
+  };
   const ensureClip = async () => { if (!f.long) return; const s = +q('-rst').value, e = Math.max(s + 3, +q('-ren').value); await src().x.ensure(s * f.sr, e * f.sr); };
   const kindOf = () => Reel.THEMES[q('-rth').value].group;
   let busy = false; const idle = () => { if (busy) { busy = false; awake(false); } };
@@ -883,7 +893,7 @@ function reelPanel(f) {
   const gloss = () => Reel.parseGlossary(q('-rgl').value);
   async function find(T, fixed) {
     if (f.T !== T) { f.V = null; f.tov = {}; }
-    f.T = T; f.Tsrc = src().tag; T.words = Reel.applyGlossary(T.words, gloss()); renderPeople();
+    f.T = T; f.Tsrc = src().tag; T.words = Reel.applyGlossary(T.words, gloss()); renderPeople(); txShow();
     let res = null;
     if (sampler) {
       setP(fixed ? 'Claude is planning the scenes for your times' : 'Claude is listening through the transcript for the best moments', 0.97);
@@ -1084,7 +1094,7 @@ function reelPanel(f) {
     const ranges = Reel.parseTimes(q('-rtm').value);
     if (!ranges.length) { st.textContent = 'Type times like 11:05-11:40 (minutes:seconds), one per line.'; return; }
     q('-rtu').disabled = true;
-    try { const { x, sr, tag } = src(); const T = f.T && f.Tsrc === tag ? f.T : await Reel.transcribe(x, sr, setP); await find(T, ranges); }
+    try { await find(await getT(setP), ranges); }
     catch (e) { prog.hidden = true; idle(); st.textContent = 'The speech model could not run here. Load a captions file first, then try your times again.'; console.error(e); }
     q('-rtu').disabled = false;
   });
@@ -1105,9 +1115,7 @@ function reelPanel(f) {
   q('-rk').addEventListener('click', async () => {
     q('-rk').disabled = true;
     try {
-      const { x, sr, tag } = src();
-      const T = f.T && f.Tsrc === tag ? f.T : await Reel.transcribe(x, sr, setP);
-      await find(T);
+      await find(await getT(setP));
     } catch (e) { prog.hidden = true; idle(); st.innerHTML = '<span class="err">The speech model could not run here. You can still make reels with a captions file (.srt or .vtt), for example the one YouTube Studio or Spotify for Creators makes.</span>'; console.error(e); }
     q('-rk').disabled = false;
   });
@@ -1115,7 +1123,74 @@ function reelPanel(f) {
     const file = e.target.files[0]; if (!file) return; const text = await file.text();
     try { const T = /\.json$/i.test(file.name) ? Reel.fromSegs(JSON.parse(text)) : Reel.fromSubtitles(text); if (!T.words.length) throw 0; await find(T); }
     catch (err) { st.textContent = 'That captions file could not be read.'; }
-  });  renderPeople();
+  });
+  // ---- Transcript (optional): the same speech-to-text the reels use, shared so nothing is transcribed twice ----
+  const X = f.el.querySelector('.tx');
+  X.innerHTML = `<details class="fold"><summary><h3 style="margin:0">Transcript <small>optional</small></h3><span class="meta">Write down every word, save it as text or captions</span></summary>
+    <p class="meta" style="margin:8px 0 0">The words are written down on this device; the audio is not uploaded. It uses the polished audio once you have polished the file (so times match the MP3), otherwise the original. It takes about a tenth of the file's length on a computer, longer on a phone. The reels below use the same transcript.</p>
+    <div class="bar"><button class="btn" id="${id}-tgo">Transcribe this file</button><button class="btn ghost" id="${id}-tcl" hidden>Tidy punctuation with Claude</button><button class="btn ghost" id="${id}-tid" hidden>Add to reel idea library</button></div>
+    <div class="prog" hidden><i></i></div><div class="status" aria-live="polite"></div>
+    <div class="tout" hidden>
+      <textarea id="${id}-ttx" readonly style="width:100%;min-height:240px;margin-top:8px;font:15px/1.5 Inter;padding:10px;border-radius:8px;border:1.5px solid var(--ink);background:var(--panel);color:var(--ink)"></textarea>
+      <div class="bar" style="margin-top:8px"><button class="btn ghost" id="${id}-tsv">Save text (.txt)</button><button class="btn ghost" id="${id}-tsr">Save captions (.srt)</button><button class="btn ghost" id="${id}-tvt">Save captions (.vtt)</button><button class="btn ghost" id="${id}-tcp">Copy text</button></div>
+      <p class="meta" style="margin:6px 0 0">.srt and .vtt are caption files for YouTube, Spotify for Creators, Facebook or a video editor. Words the app keeps mishearing can be added to “Always spell these” under Highlight reels, then transcribe again.</p>
+    </div></details>`;
+  const xq = s => X.querySelector('#' + id + s), xst = X.querySelector('.status'), xprog = X.querySelector('.prog'), xbar = xprog.querySelector('i');
+  let xbusy = false;
+  const xP = (m, p) => { if (!xbusy) { xbusy = true; awake(true); } xprog.hidden = false; xbar.style.width = (p * 100).toFixed(1) + '%'; xst.textContent = m + '…'; };
+  const xIdle = () => { xprog.hidden = true; if (xbusy) { xbusy = false; awake(false); } };
+  const baseName = () => f.file.name.replace(/\.[^.]+$/, '');
+  function txShow() {
+    if (!f.T) return;
+    if (!f.TX || f.TX.T !== f.T) f.TX = { T: f.T, lines: Reel.transcriptLines(f.T, gloss()), tidy: false };
+    xq('-ttx').value = Reel.transcriptText(f.TX.lines);
+    X.querySelector('.tout').hidden = false; xq('-tgo').textContent = 'Transcribe again';
+    xq('-tcl').hidden = xq('-tid').hidden = !sampler;
+  }
+  async function txSave(name, text, type) {
+    try { const m = await saveFile(name, new Blob([text], { type })); if (m) xst.textContent = m; }
+    catch (e) { xst.textContent = e?.code === 'unavailable' ? NOSAVE + ' You can use Copy text instead.' : 'This view could not save the file (' + (e?.code || 'error') + '). Use Copy text instead and paste it into a note or document.'; }
+  }
+  xq('-tgo').addEventListener('click', async () => {
+    xq('-tgo').disabled = true;
+    try {
+      const again = f.T && f.Tsrc === src().tag; if (again) { f.T = null; f.TX = null; }
+      await getT(xP); txShow(); xIdle();
+      const w = f.T.words.length; xst.textContent = w ? `Done: ${w.toLocaleString()} words, ${f.TX.lines.length} lines${f.Tsrc === 'polished' ? ' (times match the polished MP3)' : ' (times match the original file)'}.` : 'No speech was found in this file.';
+    } catch (e) { xIdle(); xst.innerHTML = '<span class="err">The speech model could not run here. Try the app on a computer, or close other tabs and try again.</span>'; console.error(e); }
+    xq('-tgo').disabled = false;
+  });
+  xq('-tcl').addEventListener('click', async () => {
+    if (!sampler || !f.TX) { xst.textContent = 'Claude is not available in this view.'; return; }
+    xq('-tcl').disabled = true;
+    try {
+      const r = await Reel.claudePunctuate(sampler, f.TX.lines, gloss(), (d, n) => xP(`Claude is tidying line ${Math.min(d + 1, n)} of ${n}`, n ? d / n : 1));
+      f.TX.lines = r.lines; f.TX.tidy = true; xq('-ttx').value = Reel.transcriptText(f.TX.lines); xIdle();
+      xst.textContent = r.fixed ? `Claude tidied ${r.fixed} of ${r.lines.length} lines.` + (r.fixed < r.lines.length ? ' The rest are as the app heard them.' : '') : 'Claude could not tidy it just now. Please try again.';
+    } catch (e) { xIdle(); xst.textContent = 'Claude could not tidy it just now. Please try again.'; }
+    xq('-tcl').disabled = false;
+  });
+  xq('-tid').addEventListener('click', async () => {
+    if (!sampler || !f.TX) { xst.textContent = 'Claude is not available in this view.'; return; }
+    xq('-tid').disabled = true;
+    try {
+      const n0 = (IDEAS.items || []).length;
+      IDEAS = await Reel.buildIdeas(sampler, [{ name: baseName(), text: f.TX.lines.map(l => l.text).join('\n') }], IDEAS, (d, n) => xP(`Claude is reading part ${Math.min(d + 1, n)} of ${n}`, n ? d / n : 1));
+      ideasSave(); ideasShow(); xIdle();
+      xst.textContent = `Added ${IDEAS.items.length - n0} idea${IDEAS.items.length - n0 === 1 ? '' : 's'} to the reel idea library (${IDEAS.items.length} in all). They stay on this device; save the library as a file to share it.`;
+    } catch (e) { xIdle(); xst.textContent = 'Claude could not read it just now. Please try again.'; }
+    xq('-tid').disabled = false;
+  });
+  xq('-tsv').addEventListener('click', () => txSave(baseName() + ' transcript.txt', Reel.transcriptText(f.TX.lines, baseName()), 'text/plain'));
+  xq('-tsr').addEventListener('click', () => txSave(baseName() + '.srt', Reel.toSRT(f.TX.lines), 'text/plain'));
+  xq('-tvt').addEventListener('click', () => txSave(baseName() + '.vtt', Reel.toVTT(f.TX.lines), 'text/vtt'));
+  xq('-tcp').addEventListener('click', async () => {
+    const ta = xq('-ttx');
+    try { await navigator.clipboard.writeText(ta.value); xst.textContent = 'Copied. Paste it anywhere.'; }
+    catch (e) { ta.focus(); ta.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (_) {} xst.textContent = ok ? 'Copied. Paste it anywhere.' : 'The text is selected: press Copy (or Ctrl+C) to copy it.'; }
+  });
+  if (f.T) txShow();
+  renderPeople();
 }
 
 async function save(f) {

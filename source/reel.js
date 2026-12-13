@@ -428,6 +428,67 @@ Transcript:
 ${text}`, { modelTier: 'default' });
     return (r.fixes || []).filter(f => f && f.wrong && f.right).slice(0, 60);
   }
+  /* ---------------- transcripts: readable text and caption files ---------------- */
+  const PROPER = ['God', 'Jesus', 'Christ', 'Lord', 'Holy', 'Spirit', 'Father', 'Bible', 'Scripture', 'Scriptures', 'Gospel', 'Amen', 'Hallelujah', 'Paul', 'Peter', 'John', 'James', 'Moses', 'Abraham', 'David', 'Israel', 'Jerusalem', 'Genesis', 'Exodus', 'Psalm', 'Psalms', 'Proverbs', 'Isaiah', 'Matthew', 'Mark', 'Luke', 'Acts', 'Romans', 'Corinthians', 'Galatians', 'Ephesians', 'Philippians', 'Colossians', 'Hebrews', 'Revelation', 'Christian', 'Christians', 'Pentecost', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Victor', 'Ojo', 'CharisFolks', 'Spotify', 'YouTube', 'Instagram'];
+  // lines of at most ~28 words, cut at the speech model's segment ends and at pauses
+  function transcriptLines(T, glossary) {
+    const words = T.words || [], lines = []; let cur = null;
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i], pv = words[i - 1];
+      if (!cur || w.s - pv.e > 1.5 || cur.w.length >= 28 || (w.seg !== pv.seg && cur.w.length >= 8) || (cur.w.length >= 16 && w.s - pv.e > 0.5)) { cur = { s: w.s, e: w.e, w: [], cap: !pv || w.seg !== pv.seg || w.s - pv.e > 0.8 }; lines.push(cur); }
+      cur.w.push(w); cur.e = w.e;
+    }
+    const cs = {}; for (const p of PROPER) cs[p.toUpperCase()] = p;
+    for (const g of glossary || []) if (g.right) for (const p of g.right.split(/\s+/)) cs[p.toUpperCase()] = p;
+    const fix = (t, first) => {
+      const U = t.toUpperCase(), bare = U.replace(/[^A-Z0-9']/g, '');
+      if (cs[bare]) return U.replace(bare, cs[bare]);
+      if (/^I('|$)/.test(bare)) return 'I' + t.slice(1).toLowerCase();
+      const l = t.toLowerCase(); return first ? l.charAt(0).toUpperCase() + l.slice(1) : l;
+    };
+    return lines.map(L => ({ s: L.s, e: L.e, words: L.w.map(w => ({ s: w.s, e: w.e })), text: L.w.flatMap(w => w.w.split(/\s+/)).map((t, i) => fix(t, i === 0 && L.cap)).join(' ') }));
+  }
+  // Claude adds punctuation and capitals, line by line, without changing the words
+  async function claudePunctuate(sample, lines, glossary, onProgress) {
+    const out = lines.map(l => ({ ...l })), gl = (glossary || []).map(g => g.right).filter(Boolean);
+    let fixed = 0;
+    for (let i = 0; i < lines.length; i += 40) {
+      onProgress && onProgress(i, lines.length);
+      const part = lines.slice(i, i + 40);
+      try {
+        const r = await sample.json(`These are numbered lines of an automatic transcript of The Charis Folks Podcast, a Christian ministry hosted by Victor Ojo. Add punctuation and capital letters so each line reads well. Keep every word and the word order; only fix a word if it is clearly misheard (Bible names, books, terms; the ministry is CharisFolks and the host is Victor Ojo).${gl.length ? ' Always spell these exactly like this: ' + gl.join(', ') + '.' : ''} Do not merge, split or drop lines.
+Answer with JSON only, one string per line, in the same order: {"lines":["..."]}
+
+${part.map((l, k) => (k + 1) + '. ' + l.text).join('\n')}`, { modelTier: 'default' });
+        const got = Array.isArray(r && r.lines) ? r.lines.map(s => String(s).replace(/^\d+\.\s*/, '').trim()) : [];
+        if (got.length === part.length) got.forEach((t, k) => { if (t) { out[i + k].text = t; fixed++; } });
+      } catch (e) { console.error(e); }
+    }
+    onProgress && onProgress(lines.length, lines.length);
+    return { lines: out, fixed };
+  }
+  const tc = (t, sep) => { const ms = Math.max(0, Math.round(t * 1000)), h = Math.floor(ms / 3600000), m = Math.floor(ms / 60000) % 60, s = Math.floor(ms / 1000) % 60; return [h, m, s].map(v => String(v).padStart(2, '0')).join(':') + sep + String(ms % 1000).padStart(3, '0'); };
+  const stamp = t => { t = Math.floor(t); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = t % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0'); };
+  // caption cues: at most ~6 s and two lines of 42 characters, words timed from the speech model
+  function captionCues(lines) {
+    const cues = [];
+    for (const L of lines) {
+      const toks = L.text.split(/\s+/).filter(Boolean), n = L.words.length;
+      const time = k => n === toks.length ? L.words[k] : { s: L.s + (L.e - L.s) * k / toks.length, e: L.s + (L.e - L.s) * (k + 1) / toks.length };
+      let c = null;
+      for (let k = 0; k < toks.length; k++) {
+        const t = time(k), len = c ? c.t.join(' ').length + 1 + toks[k].length : 0;
+        if (!c || len > 84 || t.e - c.s > 6 || (len > 50 && /[.?!]$/.test(c.t[c.t.length - 1]))) { c = { s: t.s, e: t.e, t: [] }; cues.push(c); }
+        c.t.push(toks[k]); c.e = t.e;
+      }
+    }
+    for (let i = 0; i < cues.length; i++) { const nx = cues[i + 1]; if (nx && cues[i].e > nx.s) cues[i].e = nx.s; if (cues[i].e - cues[i].s < 0.5) cues[i].e = nx ? Math.min(nx.s, cues[i].s + 0.5) : cues[i].s + 0.5; }
+    const two = ws => { const s = ws.join(' '); if (s.length <= 42) return s; let best = 0, bd = 1e9, acc = 0; for (let i = 0; i < ws.length - 1; i++) { acc += ws[i].length + 1; const d = Math.abs(acc - s.length / 2); if (d < bd) { bd = d; best = i + 1; } } return ws.slice(0, best).join(' ') + '\n' + ws.slice(best).join(' '); };
+    return cues.map(c => ({ s: c.s, e: c.e, text: two(c.t) }));
+  }
+  function transcriptText(lines, title) { return (title ? title + '\n\n' : '') + lines.map(l => '[' + stamp(l.s) + '] ' + l.text).join('\n') + '\n'; }
+  function toSRT(lines) { return captionCues(lines).map((c, i) => `${i + 1}\n${tc(c.s, ',')} --> ${tc(c.e, ',')}\n${c.text}\n`).join('\n'); }
+  function toVTT(lines) { return 'WEBVTT\n\n' + captionCues(lines).map(c => `${tc(c.s, '.')} --> ${tc(c.e, '.')}\n${c.text}\n`).join('\n'); }
   // "11:05-11:40", "665-700" or "1:02:03 to 1:02:40", one per line
   function parseTimes(text) {
     const sec = s => { const p = s.trim().split(':').map(Number); return p.some(isNaN) ? NaN : p.reduce((a, v) => a * 60 + v, 0); };
@@ -1790,5 +1851,5 @@ ${j.text}`;
     }
     return toWords(segs);
   }
-  return { STARTER_IDEAS, SCENES, addSceneWords, buildIdeas, ideasText, ideasWords, plainTranscript, audioCtx, runningCtx, parseGlossary, applyGlossary, claudeSpell, parseTimes, autoBeats, beatsToText, textToBeats, hostPhoto, voices, voiceAt, BEDS, makeBed, decodeTrack, cropPhoto, lenRange, fromSegs, fromSubtitles, transcribe, heuristicHighlights, claudeHighlights, applyFixes, retime, iconsFor, THEMES, CTA, ICONS, ready, palette, build, frame, play, record, fmt, END, W, H };
+  return { transcriptLines, claudePunctuate, captionCues, transcriptText, toSRT, toVTT, STARTER_IDEAS, SCENES, addSceneWords, buildIdeas, ideasText, ideasWords, plainTranscript, audioCtx, runningCtx, parseGlossary, applyGlossary, claudeSpell, parseTimes, autoBeats, beatsToText, textToBeats, hostPhoto, voices, voiceAt, BEDS, makeBed, decodeTrack, cropPhoto, lenRange, fromSegs, fromSubtitles, transcribe, heuristicHighlights, claudeHighlights, applyFixes, retime, iconsFor, THEMES, CTA, ICONS, ready, palette, build, frame, play, record, fmt, END, W, H };
 })();
