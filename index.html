@@ -150,8 +150,8 @@ html{-webkit-text-size-adjust:100%;touch-action:manipulation}
 
 <section class="band"><div class="wrap">
   <details class="fold" id="ideas"><summary><h2>Reel idea library</h2><span class="meta" id="idsum">Teach the app your themes from past transcripts</span></summary>
-  <p style="margin-top:14px;max-width:46em">Add transcripts of past episodes (.txt, .srt, .vtt or .json, as many as you like). Claude reads them once and keeps a short list of your recurring themes, the verses you use, lines you are known for, and the picture that suits each one. When it plans a reel it draws on this list, and the app learns your words for its pictures. The list stays on this device; save it as a file to share it with your team.</p>
-  <div class="bar"><label class="btn" for="idf">Add transcripts</label><input id="idf" type="file" multiple accept=".txt,.md,.srt,.vtt,.json,text/plain" hidden>
+  <p style="margin-top:14px;max-width:46em">It starts with the themes from your books (God's Purpose for You, Be Focused &amp; Valuable, 20 Healing Scriptures, Your Quiet Time with God, Relationship Nuggets, 7 Christian FAQs). Add transcripts of past episodes (.txt, .srt, .vtt or .json, as many as you like). Claude reads them once and keeps a short list of your recurring themes, the verses you use, lines you are known for, and the picture that suits each one. When it plans a reel it draws on this list, and the app learns your words for its pictures. The list stays on this device; save it as a file to share it with your team.</p>
+  <div class="bar"><label class="btn" for="idf">Add transcripts</label><button class="btn ghost" id="idb">Add ideas from my books</button><input id="idf" type="file" multiple accept=".txt,.md,.srt,.vtt,.json,text/plain" hidden>
   <button class="btn ghost" id="idx" hidden>Save library file</button><label class="btn ghost" for="idi">Load library file</label><input id="idi" type="file" accept=".json,application/json" hidden><button class="btn ghost" id="idc" hidden>Clear library</button></div>
   <div class="prog" id="idp" hidden><i></i></div><div class="status" id="ids" aria-live="polite"></div>
   <div class="idl" id="idlist"></div></details>
@@ -1790,6 +1790,167 @@ ${text}`, { modelTier: 'default' });
     const q = t * 0.6; g.beginPath(); g.ellipse(0, 0, R + 70, 90, -0.35, 0, Math.PI * 2); strokeIt(g, col(C.ink, 0.35), 4);
     g.beginPath(); g.arc(Math.cos(q) * (R + 70) * Math.cos(-0.35) - Math.sin(q) * 90 * Math.sin(-0.35), Math.cos(q) * (R + 70) * Math.sin(-0.35) + Math.sin(q) * 90 * Math.cos(-0.35), 16, 0, Math.PI * 2); g.fillStyle = C.light; g.fill();
   };
+  // scenes drawn from Victor's books (God's Purpose for You, Be Focused & Valuable, 20 Healing Scriptures, Your Quiet Time with God, Relationship Nuggets, 7 Christian FAQs)
+  SC.net = (g, w, h, p, t, C) => {   // cast the net on the right side (John 21:6)
+    const sea = 20; g.fillStyle = col(C.acc, 0.3); g.fillRect(-w / 2, sea, w, h / 2 - sea);
+    for (let i = 0; i < 3; i++) { g.beginPath(); for (let x = -w / 2; x <= w / 2; x += 20) g.lineTo(x, sea + 40 + i * 60 + Math.sin(x / 60 + t * 1.3 + i) * 6); strokeIt(g, col(C.light, 0.35), 5); }
+    const bob = Math.sin(t * 1.3) * 6; g.save(); g.translate(-170, sea - 10 + bob);
+    g.beginPath(); g.moveTo(-170, -40); g.lineTo(170, -40); g.lineTo(120, 30); g.lineTo(-130, 30); g.closePath(); g.fillStyle = C.ink; g.fill();
+    g.fillRect(-6, -230, 12, 190); g.beginPath(); g.moveTo(10, -220); g.lineTo(120, -60); g.lineTo(10, -60); g.closePath(); g.fillStyle = C.light; g.fill(); g.restore();
+    const k = sm(0, 0.8, p), full = sm(0.5, 1, p), nx = 0, ny = sea + bob - 30;   // net on the right side, filling with fish
+    g.save(); g.beginPath(); g.moveTo(nx, ny); g.quadraticCurveTo(nx + 160 * k, ny + 40, nx + 300 * k, ny + 30 + 200 * k); g.quadraticCurveTo(nx + 140 * k, ny + 260 * k, nx - 20, ny + 150 * k); g.closePath();
+    g.save(); g.clip(); g.strokeStyle = col(C.light, 0.7); g.lineWidth = 3; for (let i = -10; i < 20; i++) { g.beginPath(); g.moveTo(nx + i * 26, ny - 10); g.lineTo(nx + i * 26 + 260, ny + 300); g.stroke(); g.beginPath(); g.moveTo(nx + i * 26, ny + 300); g.lineTo(nx + i * 26 + 260, ny - 10); g.stroke(); }
+    let s = 3; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 16; i++) { if (rnd() > full) continue; const x = nx + 40 + rnd() * 220, y = ny + 60 + rnd() * 160, d = rnd() > .5 ? 1 : -1; g.save(); g.translate(x + Math.sin(t * 3 + i) * 4, y); g.scale(d, 1); g.beginPath(); g.ellipse(0, 0, 30, 13, 0, 0, Math.PI * 2); g.fillStyle = i % 3 ? C.acc : C.light; g.fill(); g.beginPath(); g.moveTo(-26, 0); g.lineTo(-44, -12); g.lineTo(-44, 12); g.closePath(); g.fill(); g.restore(); }
+    g.restore(); strokeIt(g, C.light, 6); g.restore();
+  };
+  SC.hands = (g, w, h, p, t, C) => {   // in His hands; healing hands
+    const y = 150, k = sm(0, 0.7, p); glow(g, 0, y - 140, 320, C.acc, 0.5 * sm(0.3, 1, p));
+    const orb = sm(0.35, 1, p), fl = 1 + Math.sin(t * 2) * 0.04; g.beginPath(); g.arc(0, y - 150, 70 * orb * fl, 0, Math.PI * 2); g.fillStyle = C.acc; g.fill(); rays(g, 0, y - 150, 100, 150, 12, t * 0.12, C.acc, 0.6 * orb);
+    for (const s of [-1, 1]) {
+      g.save(); g.translate(s * (170 - 50 * k), y + (1 - k) * 40); g.scale(s, 1);
+      g.beginPath(); g.moveTo(-160, 120); g.quadraticCurveTo(-170, 20, -120, -10); g.lineTo(-20, -60); g.quadraticCurveTo(10, -78, 20, -50); g.quadraticCurveTo(20, -30, -40, 0); g.lineTo(60, -20); g.quadraticCurveTo(110, -20, 110, 20); g.quadraticCurveTo(100, 70, 20, 90); g.lineTo(-60, 120); g.closePath();
+      g.fillStyle = C.light; g.fill(); strokeIt(g, C.ink, 9); g.restore();
+    }
+  };
+  SC.vision = (g, w, h, p, t, C) => {   // write the vision, make it plain (Habakkuk 2:2)
+    g.save(); g.rotate(-0.04); g.fillStyle = C.light; rr(g, -240, -270, 480, 540, 34); g.fill(); strokeIt(g, C.ink, 10);
+    g.fillStyle = C.acc; rr(g, -240, -270, 480, 90, 34); g.fill(); g.fillStyle = C.light; g.font = '900 40px Montserrat'; g.textAlign = 'left'; g.fillText('THE VISION', -200, -210);
+    for (let i = 0; i < 4; i++) { const y = -120 + i * 95, k = sm(0.15 + i * 0.18, 0.35 + i * 0.18, p);
+      g.lineWidth = 7; g.strokeStyle = C.ink; g.strokeRect(-195, y - 26, 52, 52);
+      if (k) { g.beginPath(); g.moveTo(-185, y); g.lineTo(-172, y + 14 * Math.min(1, k * 2)); if (k > .5) g.lineTo(-172 + 36 * (k - .5) * 2, y - 22 * (k - .5) * 2); strokeIt(g, C.acc, 10); }
+      g.beginPath(); g.moveTo(-110, y); g.lineTo(-110 + (i === 3 ? 220 : 300), y); strokeIt(g, col(C.ink, 0.25 + 0.5 * k), 14); }
+    g.restore();
+    const px = 210 + Math.sin(t * 3) * 6, py = 200 - p * 40; g.save(); g.translate(px, py); g.rotate(-0.7); g.fillStyle = C.ink; rr(g, -14, -150, 28, 200, 8); g.fill(); g.beginPath(); g.moveTo(-14, 50); g.lineTo(0, 86); g.lineTo(14, 50); g.fillStyle = C.acc; g.fill(); g.restore();
+  };
+  SC.target = (g, w, h, p, t, C) => {   // focus: one purpose at a time
+    const R = 230; for (let i = 0; i < 5; i++) { g.beginPath(); g.arc(60, 0, R * (1 - i / 5), 0, Math.PI * 2); g.fillStyle = i % 2 ? '#ffffff' : C.acc; g.fill(); if (i % 2) strokeIt(g, col(C.ink === '#ffffff' ? '#000000' : C.ink, 0.15), 4); }
+    g.beginPath(); g.arc(60, 0, R * 0.2, 0, Math.PI * 2); g.fillStyle = C.acc; g.fill();
+    let s = 5; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647; g.save(); g.globalAlpha *= 1 - sm(0.2, 0.9, p);
+    for (let i = 0; i < 8; i++) { const a = rnd() * 6.28, d = 300 + rnd() * 80; g.beginPath(); g.arc(Math.cos(a) * d, Math.sin(a) * d * 0.6, 18 + rnd() * 18, 0, Math.PI * 2); g.fillStyle = col(C.ink, 0.35); g.fill(); } g.restore();
+    const k = sm(0.2, 0.75, p), ax = -w / 2 - 100 + (w / 2 + 160) * k, hit = k >= 1, wob = hit ? Math.sin(t * 30) * 4 * Math.exp(-(t - 0.85) * 4) : 0;
+    g.save(); g.translate(ax, wob); g.beginPath(); g.moveTo(-300, 0); g.lineTo(0, 0); strokeIt(g, C.ink, 12); g.beginPath(); g.moveTo(0, 0); g.lineTo(-40, -22); g.lineTo(-40, 22); g.closePath(); g.fillStyle = C.ink; g.fill();
+    for (const d of [-1, 1]) { g.beginPath(); g.moveTo(-300, 0); g.lineTo(-340, d * 34); g.lineTo(-280, d * 34); g.lineTo(-250, 0); g.closePath(); g.fillStyle = C.acc; g.fill(); } g.restore();
+    if (hit) rays(g, 60, 0, 60, 110, 8, 0.2, C.light, 0.7 * (1 - sm(1, 2, t)));
+  };
+  SC.healing = (g, w, h, p, t, C) => {   // by His stripes you are healed: a weak pulse becomes strong
+    glow(g, 0, 0, 380, C.acc, 0.3 * p); const strong = sm(0.3, 1, p), k = sm(0, 0.9, p);
+    g.save(); g.translate(0, -60); g.scale(0.9 + 0.08 * strong * (1 + Math.sin(t * 6) * 0.3), 0.9 + 0.08 * strong * (1 + Math.sin(t * 6) * 0.3)); g.beginPath(); g.moveTo(0, 110); g.bezierCurveTo(-200, -10, -140, -170, 0, -90); g.bezierCurveTo(140, -170, 200, -10, 0, 110); g.fillStyle = C.acc; g.fill();
+    g.fillStyle = C.light; rr(g, -18, -80, 36, 130, 8); g.fill(); rr(g, -60, -40, 120, 36, 8); g.fill(); g.restore();
+    g.beginPath(); const y0 = 190, L = w * 0.86, x0 = -L / 2;
+    for (let i = 0; i <= 200 * k; i++) { const x = x0 + L * i / 200, ph = ((i / 200) * 4 + t * 0.6) % 1, a = ph > 0.4 && ph < 0.55 ? Math.sin((ph - 0.4) / 0.15 * Math.PI * 2) * (20 + 90 * strong) : 0; i ? g.lineTo(x, y0 - a) : g.moveTo(x, y0 - a); }
+    strokeIt(g, C.ink, 9);
+  };
+  SC.quiettime = (g, w, h, p, t, C) => {   // rising early to pray in a solitary place (Mark 1:35)
+    const wx = -120, wy = -60, ww = 360, wh = 380;
+    g.save(); g.beginPath(); g.rect(wx - ww / 2, wy - wh / 2, ww, wh); g.clip(); g.fillStyle = col(C.acc, 0.35); g.fillRect(wx - ww / 2, wy - wh / 2, ww, wh);
+    const sy = wy + 120 - 120 * p; glow(g, wx, sy, 220, C.acc, 0.6); g.beginPath(); g.arc(wx, sy, 60, 0, Math.PI * 2); g.fillStyle = C.acc; g.fill();
+    g.beginPath(); g.moveTo(wx - ww / 2, wy + 140); g.quadraticCurveTo(wx, wy + 90, wx + ww / 2, wy + 130); g.lineTo(wx + ww / 2, wy + wh / 2); g.lineTo(wx - ww / 2, wy + wh / 2); g.fillStyle = C.ink; g.fill(); g.restore();
+    g.strokeStyle = C.ink; g.lineWidth = 16; g.strokeRect(wx - ww / 2, wy - wh / 2, ww, wh); g.beginPath(); g.moveTo(wx, wy - wh / 2); g.lineTo(wx, wy + wh / 2); g.moveTo(wx - ww / 2, wy); g.lineTo(wx + ww / 2, wy); strokeIt(g, C.ink, 10);
+    g.fillStyle = C.ink; g.fillRect(-w / 2, 170, w, 26);
+    g.save(); g.translate(230, 160); g.fillStyle = C.light; g.beginPath(); g.moveTo(-130, 0); g.lineTo(0, -12); g.lineTo(130, 0); g.lineTo(130, -8); g.lineTo(0, -20); g.lineTo(-130, -8); g.fill();
+    g.beginPath(); g.moveTo(-130, -8); g.lineTo(-110, -90); g.lineTo(0, -100); g.lineTo(0, -20); g.closePath(); g.moveTo(130, -8); g.lineTo(110, -90); g.lineTo(0, -100); g.lineTo(0, -20); g.closePath(); g.fill(); strokeIt(g, C.ink, 6);
+    for (let i = 0; i < 3; i++) { const k = sm(0.3 + i * 0.2, 0.5 + i * 0.2, p); if (!k) continue; g.beginPath(); g.moveTo(20, -78 + i * 18); g.lineTo(20 + 80 * k, -80 + i * 18); strokeIt(g, col(C.acc, 0.9), 5); } g.restore();
+    g.save(); g.translate(400, 120); g.fillStyle = C.acc; rr(g, -40, -60, 80, 80, 12); g.fill(); g.beginPath(); g.arc(46, -22, 20, -1.4, 1.4); strokeIt(g, C.acc, 9);
+    for (let i = 0; i < 2; i++) { g.save(); g.globalAlpha *= 0.4 + 0.3 * Math.sin(t * 1.5 + i); g.beginPath(); g.moveTo(-14 + i * 26, -70); g.bezierCurveTo(-30 + i * 26, -100, 0 + i * 26, -120, -14 + i * 26, -150); strokeIt(g, C.ink, 6); g.restore(); } g.restore();
+  };
+  SC.rings = (g, w, h, p, t, C) => {   // love that keeps no record of wrongs (1 Corinthians 13)
+    const k = sm(0, 0.8, p), gap = 150 * (1 - k) + 70; glow(g, 0, -10, 360, C.acc, 0.35 * p);
+    g.beginPath(); g.arc(-gap, 20, 130, 0, Math.PI * 2); strokeIt(g, C.acc, 34);
+    g.beginPath(); g.arc(gap, 20, 130, 0, Math.PI * 2); strokeIt(g, C.ink, 34);
+    g.beginPath(); g.arc(-gap, 20, 130, -0.6, 0.6); strokeIt(g, C.acc, 34);   // rings link: redraw the front of the first over the second
+    const d = sm(0.6, 1, p); g.save(); g.translate(-gap + Math.cos(-1.2) * 130, 20 + Math.sin(-1.2) * 130); g.scale(d, d); g.beginPath(); g.moveTo(0, -60); g.lineTo(40, -20); g.lineTo(0, 30); g.lineTo(-40, -20); g.closePath(); g.fillStyle = C.light; g.fill(); strokeIt(g, C.ink, 6); g.restore();
+    const tw = Math.max(0, Math.sin(t * 2.2)) * d; if (tw) { g.save(); g.translate(-gap + 40, -170); g.scale(tw, tw); g.beginPath(); for (let i = 0; i < 4; i++) { g.lineTo(0, -30); g.lineTo(6, -6); g.rotate(Math.PI / 2); } g.fillStyle = C.light; g.fill(); g.restore(); }
+  };
+  SC.foundation = (g, w, h, p, t, C) => {   // Christ the sure foundation: the house on the rock
+    const rk = 120; g.beginPath(); g.moveTo(-260, h / 2); g.lineTo(-230, rk); g.quadraticCurveTo(-60, rk - 40, 120, rk - 10); g.lineTo(250, rk + 20); g.lineTo(290, h / 2); g.closePath(); g.fillStyle = C.ink; g.fill();
+    const k = sm(0, 0.7, p); g.save(); g.translate(-20, rk - 30 + (1 - k) * -60); g.globalAlpha *= k;
+    g.fillStyle = C.light; g.fillRect(-150, -200, 300, 200); g.beginPath(); g.moveTo(-180, -190); g.lineTo(0, -330); g.lineTo(180, -190); g.closePath(); g.fillStyle = C.acc; g.fill();
+    g.fillStyle = C.ink; rr(g, -30, -110, 60, 110, 6); g.fill(); g.fillStyle = C.acc; g.fillRect(-120, -160, 60, 50); g.fillRect(60, -160, 60, 50); g.restore();
+    const amp = 16 + 14 * Math.sin(t * 0.8); for (let i = 0; i < 2; i++) { g.beginPath(); g.moveTo(-w / 2, h / 2); for (let x = -w / 2; x <= w / 2; x += 16) g.lineTo(x, rk + 90 + i * 50 + Math.sin(x / 50 + t * 2 + i) * amp); g.lineTo(w / 2, h / 2); g.closePath(); g.fillStyle = i ? col(C.acc, 0.6) : col(C.acc, 0.35); g.fill(); }
+    g.save(); g.globalAlpha *= 0.5; g.strokeStyle = C.ink; g.lineWidth = 5; for (let i = 0; i < 10; i++) { const x = -w / 2 + ((i * 113 + t * 200) % w), y = -h / 2 + ((i * 71 + t * 500) % (h * 0.5)); g.beginPath(); g.moveTo(x, y); g.lineTo(x - 10, y + 34); g.stroke(); } g.restore();
+  };
+  SC.fasting = (g, w, h, p, t, C) => {   // why Christians fast: an empty plate and time with God
+    g.beginPath(); g.ellipse(-60, 80, 250, 110, 0, 0, Math.PI * 2); g.fillStyle = C.light; g.fill(); strokeIt(g, C.ink, 10); g.beginPath(); g.ellipse(-60, 80, 170, 72, 0, 0, Math.PI * 2); strokeIt(g, col(C.ink, 0.3), 6);
+    g.fillStyle = C.ink; rr(g, -360, -20, 20, 220, 10); g.fill(); for (let i = 0; i < 3; i++) { rr(g, -372 + i * 14, -60, 8, 60, 4); g.fill(); } rr(g, 220, -60, 26, 260, 12); g.fill();
+    const cx = 330, cy = -150; g.beginPath(); g.arc(cx, cy, 90, 0, Math.PI * 2); g.fillStyle = C.acc; g.fill(); strokeIt(g, C.ink, 9);
+    const a = -Math.PI / 2 + t * 0.9 + p * 2; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * 66, cy + Math.sin(a) * 66); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a / 12) * 44, cy + Math.sin(a / 12) * 44); strokeIt(g, C.light, 8);
+    g.save(); g.globalAlpha *= sm(0.4, 1, p); glow(g, -60, 40, 220, C.acc, 0.45); g.translate(-60, 60); g.scale(0.55, 0.55); g.fillStyle = C.acc; rr(g, -18, -120, 36, 200, 8); g.fill(); rr(g, -70, -70, 140, 36, 8); g.fill(); g.restore();
+  };
+  SC.church = (g, w, h, p, t, C) => {   // the called-out assembly
+    const k = sm(0, 0.7, p), gy = 220; g.fillStyle = col(C.ink, 0.2); g.fillRect(-w / 2, gy, w, h / 2 - gy);
+    g.save(); g.translate(0, gy); g.scale(1, k); g.fillStyle = C.light; g.fillRect(-200, -260, 400, 260); g.beginPath(); g.moveTo(-230, -250); g.lineTo(0, -390); g.lineTo(230, -250); g.closePath(); g.fillStyle = C.acc; g.fill();
+    g.fillStyle = C.ink; g.fillRect(-36, -470, 72, 100); g.beginPath(); g.moveTo(-50, -470); g.lineTo(0, -530); g.lineTo(50, -470); g.fill(); g.fillStyle = C.ink; g.fillRect(-4, -600, 8, 70); g.fillRect(-26, -580, 52, 8);
+    g.fillStyle = C.ink; g.beginPath(); g.moveTo(-50, 0); g.lineTo(-50, -100); g.arc(0, -100, 50, Math.PI, 0); g.lineTo(50, 0); g.fill();
+    for (const x of [-140, 100]) { g.fillStyle = C.acc; g.beginPath(); g.moveTo(x, -120); g.lineTo(x, -170); g.arc(x + 20, -170, 20, Math.PI, 0); g.lineTo(x + 40, -120); g.fill(); } g.restore();
+    for (let i = 0; i < 6; i++) { const a = sm(0.4 + i * 0.08, 0.6 + i * 0.08, p); if (!a) continue; const x = (i < 3 ? -400 + i * 60 : 280 + (i - 3) * 60), bob = Math.sin(t * 2 + i) * 3; g.save(); g.globalAlpha *= a; g.translate(x, gy + 10 + bob); g.fillStyle = i % 2 ? C.acc : C.ink; g.beginPath(); g.moveTo(-26, 0); g.quadraticCurveTo(-26, -60, 0, -60); g.quadraticCurveTo(26, -60, 26, 0); g.fill(); g.beginPath(); g.arc(0, -82, 18, 0, Math.PI * 2); g.fill(); g.restore(); }
+  };
+  SC.sheep = (g, w, h, p, t, C) => {   // feed my sheep (John 21:16)
+    g.fillStyle = col(C.acc, 0.3); g.beginPath(); g.ellipse(0, 260, w * 0.5, 90, 0, Math.PI, 0); g.fill();
+    const k = sm(0, 0.7, p), bob = Math.sin(t * 1.6) * 4; g.save(); g.translate(-60, 70 + bob); g.scale(0.9 + 0.1 * k, 0.9 + 0.1 * k); g.globalAlpha *= k;
+    g.fillStyle = C.ink; for (const x of [-90, -40, 50, 100]) rr(g, x - 10, 60, 20, 110, 8), g.fill();
+    g.fillStyle = C.light; for (const [x, y, r] of [[-110, 0, 70], [-40, -40, 80], [50, -40, 80], [110, 10, 70], [0, 40, 80], [-70, 50, 60], [80, 55, 60]]) { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); }
+    g.save(); g.translate(170, -30); g.rotate(0.2 + Math.sin(t * 1.2) * 0.06); g.fillStyle = C.ink; g.beginPath(); g.ellipse(0, 0, 55, 75, 0.3, 0, Math.PI * 2); g.fill(); g.beginPath(); g.ellipse(-50, -40, 30, 14, -0.6, 0, Math.PI * 2); g.fill(); g.beginPath(); g.arc(14, -12, 8, 0, Math.PI * 2); g.fillStyle = C.light; g.fill(); g.restore();
+    g.restore();
+    const sk = sm(0.4, 1, p); g.save(); g.globalAlpha *= sk; g.translate(330, 260); g.rotate(-0.08); g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -420); g.arc(-50, -420, 50, 0, Math.PI, true); strokeIt(g, C.acc, 18); g.restore();
+  };
+  SC.eagle = (g, w, h, p, t, C) => {   // focus like the eagle; mount up with wings
+    g.fillStyle = col(C.ink, 0.25); g.beginPath(); g.moveTo(-w / 2, h / 2); g.lineTo(-w * 0.2, 120); g.lineTo(0, h / 2); g.moveTo(-60, h / 2); g.lineTo(w * 0.25, 60); g.lineTo(w / 2, h / 2); g.fill();
+    const x = -300 + 380 * p + Math.sin(t * 0.7) * 20, y = -30 - 60 * p + Math.sin(t * 1.1) * 14, f = Math.sin(t * 1.8) * 0.18;
+    g.save(); g.translate(x, y); g.rotate(-0.08); g.fillStyle = C.ink;
+    for (const s of [-1, 1]) { g.save(); g.scale(s, 1); g.rotate(s < 0 ? f : f); g.beginPath(); g.moveTo(10, -6); g.bezierCurveTo(100, -90, 220, -110, 320, -70); g.lineTo(290, -50); g.lineTo(300, -30); g.lineTo(260, -20); g.lineTo(265, 0); g.lineTo(220, 4); g.bezierCurveTo(150, 10, 80, 20, 10, 24); g.closePath(); g.fill(); g.restore(); }
+    g.beginPath(); g.ellipse(0, 20, 40, 90, 0, 0, Math.PI * 2); g.fill(); g.beginPath(); g.moveTo(-30, 100); g.lineTo(0, 160); g.lineTo(30, 100); g.fill();
+    g.beginPath(); g.arc(0, -70, 34, 0, Math.PI * 2); g.fillStyle = C.light; g.fill(); g.beginPath(); g.moveTo(20, -70); g.lineTo(54, -60); g.lineTo(24, -48); g.fillStyle = C.acc; g.fill(); g.restore();
+    const tx = 400, ty = -230; g.save(); g.globalAlpha *= sm(0.5, 1, p); g.beginPath(); g.arc(tx, ty, 60, 0, Math.PI * 2); strokeIt(g, C.acc, 8); g.beginPath(); g.arc(tx, ty, 26, 0, Math.PI * 2); g.fillStyle = C.acc; g.fill(); g.restore();
+  };
+  SC.ladder = (g, w, h, p, t, C) => {   // a ladder leaning against the wrong wall
+    const sw = sm(0.35, 0.85, p), gy = 260;
+    g.fillStyle = col(C.ink, 0.35); rr(g, -380, -260, 170, 520, 8); g.fill(); g.fillStyle = C.acc; rr(g, 210, -260, 170, 520, 8); g.fill();
+    g.save(); g.globalAlpha *= 1 - sw * 0.6; g.font = '900 30px Montserrat'; g.fillStyle = C.light; g.textAlign = 'center'; g.fillText('BUSY', -295, -200); g.restore();
+    g.save(); g.globalAlpha *= 0.4 + 0.6 * sw; g.font = '900 30px Montserrat'; g.fillStyle = C.light; g.textAlign = 'center'; g.fillText('PURPOSE', 295, -200); g.restore();
+    const ang = (-1 + 2 * sw) * 0.42; g.save(); g.translate(0, gy); g.rotate(ang);
+    for (const x of [-50, 50]) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, -500); strokeIt(g, C.ink, 16); }
+    for (let i = 1; i < 8; i++) { g.beginPath(); g.moveTo(-50, -i * 62); g.lineTo(50, -i * 62); strokeIt(g, C.ink, 10); }
+    g.restore(); g.fillStyle = C.ink; g.fillRect(-w / 2, gy, w, h / 2 - gy);
+    if (sw >= 1) glow(g, 260, -220, 200, C.light, 0.35 + 0.15 * Math.sin(t * 2));
+  };
+  // starter idea library, taken from Victor's books (Dec 2026); transcripts add to it
+  const STARTER_IDEAS = { sources: ["God's Purpose for You", 'Be Focused & Valuable', '20 Healing Scriptures for You', 'Your Quiet Time with God', 'Relationship Nuggets (vol. 1)', '7 Christian FAQs (vol. 1)'], items: [
+    ['God knew you before you were born', ['JEREMIAH 1:5'], 'Before I formed you in the womb I knew you', 'hands', ['WOMB', 'FORMED', 'KNEW'], "God's Purpose for You"],
+    ['Your purpose is the meaning of your life', ['GENESIS 1:26'], 'Even a grain of sand exists for a purpose. How much more you?', 'path', ['PURPOSE', 'MEANING', 'EXIST'], "God's Purpose for You"],
+    ['Seek first the kingdom', ['MATTHEW 6:33'], 'Seek first the kingdom of God and all these things shall be added', 'crown', ['SEEK', 'KINGDOM'], "God's Purpose for You"],
+    ['Purpose is not your career', ['ACTS 9'], 'Your career is a platform through which God fulfils His purpose', 'ladder', ['CAREER', 'JOB', 'PLATFORM'], "God's Purpose for You"],
+    ['Cast the net on the right side', ['JOHN 21:6'], 'Jesus meets your need to draw your attention to Himself', 'net', ['NET', 'FISH', 'FISHING'], "God's Purpose for You"],
+    ['Do not idolise the miracle', ['JOHN 21:7'], 'We must not stay with the fish and forget Jesus', 'net', ['MIRACLE', 'MIRACLES', 'BREAKTHROUGH'], "God's Purpose for You"],
+    ['Love the Provider, not the provision', ['JOHN 21:15'], 'Lovest thou me more than these? Feed my sheep', 'sheep', ['SHEEP', 'FEED', 'LOVEST'], "God's Purpose for You"],
+    ['Power to be His witnesses', ['ACTS 1:8'], 'You shall receive power and be witnesses to the uttermost part', 'world', ['WITNESS', 'WITNESSES', 'POWER'], "God's Purpose for You"],
+    ['God purpose is bigger than you', ['JEREMIAH 1:7'], 'If you can do it without God, it is not His purpose', 'mountain', ['BIGGER', 'IMPOSSIBLE', 'ACHIEVE'], "God's Purpose for You"],
+    ['New creation, ministry of reconciliation', ['2 CORINTHIANS 5:17'], 'Old things are passed away; all things are become new', 'sunrise', ['NEW', 'CREATURE', 'RECONCILIATION'], "God's Purpose for You"],
+    ['Focus is ignoring distractions', ['LUKE 10:41'], 'Focus is not the absence of distraction but the ability to ignore it', 'target', ['FOCUS', 'DISTRACTION', 'DISTRACTIONS'], 'Be Focused & Valuable'],
+    ['Focus like the eagle', ['ISAIAH 40:31'], 'Desire fuelled by hunger is what sharpens the eagle\'s focus', 'eagle', ['EAGLE', 'HUNGER', 'DESIRE'], 'Be Focused & Valuable'],
+    ['Ladder on the wrong wall', ['PROVERBS 14:12'], 'Years climbing a ladder only to find it on the wrong wall', 'ladder', ['LADDER', 'WALL', 'BUSY'], 'Be Focused & Valuable'],
+    ['Write the vision, make it plain', ['HABAKKUK 2:2'], 'Without a written plan your purpose remains a wish', 'vision', ['VISION', 'WRITE', 'PLAN'], 'Be Focused & Valuable'],
+    ['Less is more: give your one thing your first fruits', ['PROVERBS 3:9'], 'Do not give your one thing the leftovers of your day', 'seed', ['FIRSTFRUITS', 'LEFTOVERS'], 'Be Focused & Valuable'],
+    ['Movement without direction is a treadmill', ['EPHESIANS 5:15'], 'Busyness is not progress; movement without direction is a treadmill', 'path', ['BUSYNESS', 'DIRECTION', 'MOVING'], 'Be Focused & Valuable'],
+    ['God wants you well', ['COLOSSIANS 1:15'], 'Every sick person who encountered Jesus got their healing', 'healing', ['HEALING', 'HEALED', 'WELL'], '20 Healing Scriptures for You'],
+    ['By His stripes you are healed', ['ISAIAH 53:5', '1 PETER 2:24'], 'He took our sicknesses and removed our diseases', 'healing', ['STRIPES', 'SICKNESS', 'DISEASE'], '20 Healing Scriptures for You'],
+    ["God's word is health to all your flesh", ['PROVERBS 4:20-22'], 'They are life to those who find them, and health to all their flesh', 'bible', ['HEALTH', 'FLESH', 'WORD'], '20 Healing Scriptures for You'],
+    ['Healing hands', ['MARK 16:18'], 'They shall lay hands on the sick and they shall recover', 'hands', ['HANDS', 'LAY', 'RECOVER'], '20 Healing Scriptures for You'],
+    ['Nothing is impossible with God', ['LUKE 1:37'], 'You are not incurable; all hope is not lost', 'sunrise', ['INCURABLE', 'HOPE', 'IMPOSSIBLE'], '20 Healing Scriptures for You'],
+    ['Quiet time: dedicated time alone with God', ['MARK 1:35'], 'Rising a great while before day, He went to a solitary place and prayed', 'quiettime', ['QUIET', 'ALONE', 'MORNING'], 'Your Quiet Time with God'],
+    ['Not by might, nor by power, but by My Spirit', ['ZECHARIAH 4:6'], 'You never lack God\'s presence, whether you feel it or not', 'dove', ['SPIRIT', 'PRESENCE'], 'Your Quiet Time with God'],
+    ['Your body is the temple of the Holy Ghost', ['1 CORINTHIANS 6:19'], 'God is in you because His Spirit is in you', 'lamp', ['TEMPLE', 'INDWELLING'], 'Your Quiet Time with God'],
+    ['Keep a journal of what God says', ['HABAKKUK 2:2'], 'Write down the words you receive from the Lord', 'quiettime', ['JOURNAL', 'NOTES', 'WRITE'], 'Your Quiet Time with God'],
+    ["God's love in relationships", ['1 CORINTHIANS 13:4-7'], 'Love your partner when you do and don\'t feel they deserve it', 'rings', ['PARTNER', 'LOVE', 'PATIENT'], 'Relationship Nuggets (vol. 1)'],
+    ['Christ the sure foundation', ['1 CORINTHIANS 3:11'], 'Build your relationship on Christ, the sure foundation', 'foundation', ['FOUNDATION', 'ROCK', 'BUILD'], 'Relationship Nuggets (vol. 1)'],
+    ['Shun insecurity and fear', ['1 JOHN 4:18'], 'Your identity is in Christ, not in your partner', 'shield', ['INSECURITY', 'IDENTITY', 'FEAR'], 'Relationship Nuggets (vol. 1)'],
+    ['Heavenly wisdom', ['JAMES 3:17'], 'The wisdom from above is pure, peaceable and gentle', 'key', ['WISDOM', 'PURE', 'GENTLE'], 'Relationship Nuggets (vol. 1)'],
+    ['Why Christians read the Bible', ['2 TIMOTHY 3:16'], 'All scripture is given by inspiration of God', 'bible', ['READ', 'BIBLE', 'SCRIPTURE'], '7 Christian FAQs (vol. 1)'],
+    ['Why Christians go to church: the called-out assembly', ['MATTHEW 16:18'], 'Church, ekklesia, literally means the called-out assembly', 'church', ['CHURCH', 'ASSEMBLY'], '7 Christian FAQs (vol. 1)'],
+    ['Why Christians fast', ['DANIEL 10:3'], 'Fasting sets aside the appetite to seek God', 'fasting', ['FAST', 'FASTING', 'APPETITE'], '7 Christian FAQs (vol. 1)'],
+    ['Staying spiritual in a toxic environment', ['2 TIMOTHY 3:14'], 'Continue in the things you have learned', 'anchor', ['TOXIC', 'ENVIRONMENT', 'CONTINUE'], '7 Christian FAQs (vol. 1)'],
+    ['Freedom from sin and habits', ['ROMANS 8:2'], 'The law of the Spirit of life has made me free', 'chains', ['FREE', 'HABIT', 'ADDICTION'], '7 Christian FAQs (vol. 1)']
+  ].map(([theme, verses, phrase, picture, words, from]) => ({ theme, verses, phrase, picture, words, from })) };
   const SCENES = Object.keys(SC);
   // words that suggest a scene, for when Claude is not planning the reel
   const SCENE_WORDS = {
@@ -1800,11 +1961,14 @@ ${text}`, { modelTier: 'default' });
     door: 'DOOR DOORS OPPORTUNITY OPENED ACCESS INVITATION', chains: 'FREE FREEDOM CHAINS BONDAGE ADDICTION DELIVERANCE DELIVERED BROKEN', anchor: 'ANCHOR STEADY STABLE SECURE FIRM',
     shield: 'PROTECT PROTECTION SHIELD ARMOUR ARMOR DEFEND SAFE SAFETY FAITHFUL', water: 'WATER RIVER THIRST THIRSTY WELL WASH BAPTISM REFRESH', crown: 'KING KINGDOM CROWN REIGN ROYAL THRONE GLORY VICTORY',
     stars: 'STARS PROMISE PROMISES ABRAHAM DESCENDANTS HEAVEN HEAVENS DREAM', hourglass: 'WAIT WAITING PATIENCE PATIENT SEASON SEASONS', tree: 'ROOT ROOTS ROOTED TREE ABIDE ABIDING VINE BRANCHES',
-    people: 'FAMILY CHURCH COMMUNITY TOGETHER BROTHERS SISTERS FELLOWSHIP FRIENDS', bread: 'BREAD COMMUNION TABLE FEAST HUNGRY FOOD SUPPER', key: 'KEY KEYS SECRET UNLOCK AUTHORITY',
-    world: 'WORLD NATIONS MISSION MISSIONS EARTH EVERYWHERE GLOBAL'
+    people: 'FAMILY COMMUNITY TOGETHER BROTHERS SISTERS FELLOWSHIP FRIENDS', bread: 'BREAD COMMUNION TABLE FEAST HUNGRY FOOD SUPPER', key: 'KEY KEYS SECRET UNLOCK AUTHORITY',
+    world: 'WORLD NATIONS MISSION MISSIONS EARTH EVERYWHERE GLOBAL',
+    net: 'NET NETS FISH FISHING FISHERMAN CATCH BOAT SHIP MULTITUDE', hands: 'HANDS HAND HOLD HELD CARE CARES FORMED WOMB', vision: 'VISION PLAN PLANS GOAL GOALS WRITE TABLET LIST', target: 'FOCUS FOCUSED DISTRACTION DISTRACTIONS PRIORITY PRIORITIES TARGET AIM',
+    healing: 'HEAL HEALED HEALING HEALTH SICK SICKNESS DISEASE STRIPES WHOLE CURE', quiettime: 'QUIET ALONE SOLITARY DEVOTION JOURNAL EARLY MEDITATE MEDITATION', rings: 'MARRIAGE MARRIED SPOUSE PARTNER HUSBAND WIFE WEDDING RELATIONSHIP COURTSHIP DATING',
+    foundation: 'FOUNDATION ROCK BUILD BUILT HOUSE SURE SOLID', fasting: 'FAST FASTING HUNGER APPETITE', church: 'CHURCH ASSEMBLY GATHERING GATHER CONGREGATION SERVICE', sheep: 'SHEEP LAMB LAMBS SHEPHERD FLOCK FEED', eagle: 'EAGLE EAGLES WINGS SOAR FLY', ladder: 'LADDER BUSY BUSYNESS WALL SUCCESS CAREER'
   };
   const WORD2SCENE = {}; for (const [k, v] of Object.entries(SCENE_WORDS)) for (const w of v.split(' ')) WORD2SCENE[w] ||= k;
-  function addSceneWords(map) { for (const [w, k] of Object.entries(map || {})) if (SC[k]) WORD2SCENE[String(w).toUpperCase()] = k; }
+  function addSceneWords(map) { for (const [w, k] of Object.entries(map || {})) if (SC[k]) WORD2SCENE[String(w).toUpperCase()] ||= k; }
   function sceneVisual(g, b, since, dark, M) {
     const name = SC[b.a] ? b.a : 'sunrise', p = calm(since / 1.1), pw = W - 120, ph = 640, cy = 1210;
     const C = { ink: dark ? '#ffffff' : M.inkL, acc: dark ? M.accD : M.accL, light: '#ffffff', soft: dark ? M.light : M.dark[1] };
@@ -1860,7 +2024,7 @@ ${j.text}`;
     return lib.items.map(it => ({ it, s: sc(it) })).sort((a, b) => b.s - a.s).slice(0, max)
       .map(({ it }) => `- ${it.theme}${it.picture ? ' (picture: ' + it.picture + ')' : ''}${it.verses.length ? '; verses: ' + it.verses.join(', ') : ''}${it.phrase ? '; he says: "' + it.phrase + '"' : ''}`).join('\n');
   }
-  function ideasWords(lib) { const m = {}; for (const it of (lib && lib.items) || []) if (it.picture) for (const w of it.words) if (!STOP.has(w)) m[w] = it.picture; return m; }
+  function ideasWords(lib) { const m = {}; for (const it of (lib && lib.items) || []) if (it.picture) for (const w of it.words) if (!STOP.has(w) && w.length > 3) m[w] ||= it.picture; return m; }
   // the info graphic for the current beat
   function visual(g, st, b, t, dark, M) {
     if (b.kind === 'scene') return sceneVisual(g, b, t - b.t, dark, M);
@@ -2136,7 +2300,7 @@ ${j.text}`;
     }
     return toWords(segs);
   }
-  return { SCENES, addSceneWords, buildIdeas, ideasText, ideasWords, plainTranscript, audioCtx, runningCtx, parseGlossary, applyGlossary, claudeSpell, parseTimes, autoBeats, beatsToText, textToBeats, hostPhoto, voices, voiceAt, BEDS, makeBed, decodeTrack, cropPhoto, lenRange, fromSegs, fromSubtitles, transcribe, heuristicHighlights, claudeHighlights, applyFixes, retime, iconsFor, THEMES, CTA, ICONS, ready, palette, build, frame, play, record, fmt, END, W, H };
+  return { STARTER_IDEAS, SCENES, addSceneWords, buildIdeas, ideasText, ideasWords, plainTranscript, audioCtx, runningCtx, parseGlossary, applyGlossary, claudeSpell, parseTimes, autoBeats, beatsToText, textToBeats, hostPhoto, voices, voiceAt, BEDS, makeBed, decodeTrack, cropPhoto, lenRange, fromSegs, fromSubtitles, transcribe, heuristicHighlights, claudeHighlights, applyFixes, retime, iconsFor, THEMES, CTA, ICONS, ready, palette, build, frame, play, record, fmt, END, W, H };
 })();
 
 </script>
@@ -2511,9 +2675,10 @@ ioRestore();
 
 /* ---------- reel idea library ---------- */
 let IDEAS = null; try { IDEAS = JSON.parse(LS.get('cf-ideas') || 'null'); } catch (e) { IDEAS = null; }
+if (!IDEAS) IDEAS = JSON.parse(JSON.stringify(Reel.STARTER_IDEAS));   // starts with the themes from Victor's books
 function ideasShow() {
   const n = IDEAS && IDEAS.items ? IDEAS.items.length : 0;
-  $('#idsum').textContent = n ? `${n} ideas from ${IDEAS.sources.length} transcript${IDEAS.sources.length === 1 ? '' : 's'}` : 'Teach the app your themes from past transcripts';
+  $('#idsum').textContent = n ? `${n} ideas saved` : 'Teach the app your themes from past transcripts';
   $('#idx').hidden = $('#idc').hidden = !n;
   const L = $('#idlist'); L.innerHTML = '';
   if (n) { const seen = new Set(); for (const it of IDEAS.items.slice().reverse()) { const k = it.theme.toLowerCase(); if (seen.has(k) || seen.size >= 24) continue; seen.add(k); const sp = document.createElement('span'); sp.textContent = it.theme; if (it.picture) { const i = document.createElement('i'); i.textContent = it.picture; sp.appendChild(i); } L.appendChild(sp); } }
@@ -2538,7 +2703,8 @@ $('#idi').addEventListener('change', async e => {
   try { const j = JSON.parse(await f.text()); if (!Array.isArray(j.items)) throw 0; const cur = IDEAS && IDEAS.items ? IDEAS : { items: [], sources: [] }; cur.items = [...cur.items, ...j.items.filter(i => i && i.theme).map(i => ({ theme: String(i.theme), verses: (i.verses || []).map(String), phrase: String(i.phrase || ''), picture: Reel.SCENES.includes(i.picture) ? i.picture : '', words: (i.words || []).map(String), from: String(i.from || '') }))].slice(-600); cur.sources = [...new Set([...(cur.sources || []), ...(j.sources || [])])]; IDEAS = cur; ideasSave(); ideasShow(); $('#ids').textContent = `Loaded. The library has ${IDEAS.items.length} ideas.`; }
   catch (err) { $('#ids').textContent = 'That file is not a reel idea library.'; }
 });
-$('#idc').addEventListener('click', () => { IDEAS = null; LS.del('cf-ideas'); ideasShow(); $('#ids').textContent = 'Library cleared.'; });
+$('#idb').addEventListener('click', () => { const have = new Set((IDEAS.items || []).map(i => i.theme)); IDEAS.items = [...(IDEAS.items || []), ...Reel.STARTER_IDEAS.items.filter(i => !have.has(i.theme))]; IDEAS.sources = [...new Set([...(IDEAS.sources || []), ...Reel.STARTER_IDEAS.sources])]; ideasSave(); ideasShow(); $('#ids').textContent = 'Added the ideas from your books.'; });
+$('#idc').addEventListener('click', () => { IDEAS = { items: [], sources: [] }; ideasSave(); ideasShow(); $('#ids').textContent = 'Library cleared.'; });
 ideasShow();
 async function loadLong(f, info, dur) {
   const bar = f.el.querySelector('.prog i'), meta = f.el.querySelector('.meta'), sr = MOBILE ? 32000 : info.kind === 'wav' && (info.sr === 44100 || info.sr === 48000) ? info.sr : 44100;
