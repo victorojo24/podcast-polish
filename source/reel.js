@@ -379,18 +379,22 @@ Answer with JSON only, in this shape:
   tiles: a = 2 or 3 items "value label; value label; value label"
   compare: a = 2 or 3 items "number label; number label", b = a short verdict
   verse: a = a Bible reference like JOHN 15:5, b = the words of the verse that are said (at most 12 words)
+  scene: a full illustrated picture that shows the idea. a = one scene name from: ${SCENES.join(', ')}; b = a caption of 1 to 4 words. Use a scene for about a third of the beats, wherever a picture says it better than words (for example storm for fear, chains for freedom, seed for growth, door for opportunity, path for purpose, cross for salvation)
 "big": for each moment, 4 to 8 single words to blow up on screen at the time they are said: the punchline word of a sentence, a number, or a name. Use the exact transcript word and its time.
 "icons": for each moment, 4 to 8 times where a picture would match what is being said, using only these names: ${Object.keys(ICONS).join(', ')}.
 
-Transcript:
+${o.ideas ? `Ideas from Victor's other episodes (his recurring themes, verses and pictures). Prefer these pictures, verses and phrasings when they fit this clip:
+${o.ideas}
+
+` : ''}Transcript:
 ${lines}`;
     const r = await sample.json(prompt, { modelTier: 'default' });
     if (fixed) r.highlights = fixed.map((f, i) => ({ ...((r.highlights || [])[i] || {}), start: f[0], end: f[1] }));
-    const KINDS = ['card', 'tags', 'number', 'tiles', 'compare', 'verse'];
+    const KINDS = ['card', 'tags', 'number', 'tiles', 'compare', 'verse', 'scene'];
     const ok = h => h && isFinite(h.start) && isFinite(h.end) && (fixed ? h.end > h.start : h.end - h.start >= Math.min(10, lo * 0.6) && h.end - h.start <= hi * 1.3);
     return {
       highlights: (r.highlights || []).filter(ok).slice(0, 3).map(h => ({ start: +h.start, end: +h.end, hook: String(h.hook || '').slice(0, 60), why: String(h.why || '').slice(0, 160),
-        plan: Array.isArray(h.beats) && h.beats.length ? { beats: h.beats.filter(b => b && isFinite(b.t) && KINDS.includes(b.kind)).map(b => ({ t: +b.t, kind: b.kind, a: String(b.a ?? '').slice(0, 80), b: String(b.b ?? '').slice(0, 120) })).sort((x, y) => x.t - y.t), big: (h.big || []).filter(k => k && isFinite(k.t) && k.word).map(k => ({ t: +k.t, w: String(k.word).toUpperCase() })) } : null })),
+        plan: Array.isArray(h.beats) && h.beats.length ? { beats: h.beats.filter(b => b && isFinite(b.t) && KINDS.includes(b.kind) && (b.kind !== 'scene' || SC[b.a])).map(b => ({ t: +b.t, kind: b.kind, a: String(b.a ?? '').slice(0, 80), b: String(b.b ?? '').slice(0, 120) })).sort((x, y) => x.t - y.t), big: (h.big || []).filter(k => k && isFinite(k.t) && k.word).map(k => ({ t: +k.t, w: String(k.word).toUpperCase() })) } : null })),
       fixes: (r.fixes || []).filter(f => f && f.wrong && f.right).slice(0, 40),
       icons: (r.icons || []).filter(i => i && isFinite(i.t) && ICONS[i.icon])
     };
@@ -786,6 +790,11 @@ ${text}`, { modelTier: 'default' });
         if (o && g[i + 1] && !(i && /^(AT|THE)$/.test(W_(g[i - 1].w))) && !(W_(g[i + 1].w) === 'OF' && g[i + 2] && W_(g[i + 2].w) === 'ALL')) { const lab = g.slice(i + 1).find(x => !STOP.has(W_(x.w))); b = { t: g[i].s, kind: 'number', a: '#' + o, b: lab ? W_(lab.w) : 'POINT' }; big.push({ t: g[i].s, w: g[i].w }); }
         else if (r && (r.v >= 2 || r.n > 1) && W_(g[i].w) !== 'ONE') { const lab = g.slice(i + r.n).find(x => !STOP.has(W_(x.w))); b = { t: g[i].s, kind: 'number', a: fmtN(r.v), b: lab ? W_(lab.w) : '' }; big.push({ t: g[i + r.n - 1].s, w: g[i + r.n - 1].w }); }
       }
+      if (!b && lastKind !== 'scene') {
+        const k = g.find(x => WORD2SCENE[W_(x.w)] && !STOP.has(W_(x.w)));
+        if (k) { const i = g.indexOf(k), ok = x => x && !STOP.has(W_(x.w)) && W_(x.w).length > 2, nx = g.slice(i + 1, i + 3).find(ok), pv = ok(g[i - 1]) ? g[i - 1] : null;
+          b = { t: k.s, kind: 'scene', a: WORD2SCENE[W_(k.w)], b: [pv, k, nx].filter(Boolean).slice(0, 2).map(x => W_(x.w)).join(' ') }; }
+      }
       if (!b) {
         const keys = g.filter(x => WORD2ICON[W_(x.w)] && !STOP.has(W_(x.w)) && W_(x.w).length > 3 && !['LOOK', 'HEAR', 'WORD', 'WORDS', 'TIME', 'READ', 'MAKE', 'TALK'].includes(W_(x.w)));
         if (keys.length && lastKind !== 'tags') b = { t: keys[0].s, kind: 'tags', a: WORD2ICON[W_(keys[0].w)], b: [...new Set(keys.map(x => W_(x.w)))].slice(0, 2).join(', ') };
@@ -811,7 +820,7 @@ ${text}`, { modelTier: 'default' });
       const p = line.split('|').map(s => s.trim()); if (p.length < 3 || !isFinite(parseFloat(p[0]))) continue;
       const t = parseFloat(p[0]), kind = p[1].toLowerCase();
       if (kind === 'big') big.push({ t, w: p[2].toUpperCase() });
-      else if (['card', 'tags', 'number', 'tiles', 'compare', 'verse', 'quote'].includes(kind)) beats.push({ t, kind, a: p[2] || '', b: p.slice(3).join(' | ') });
+      else if (['card', 'tags', 'number', 'tiles', 'compare', 'verse', 'quote', 'scene'].includes(kind)) beats.push({ t, kind, a: p[2] || '', b: p.slice(3).join(' | ') });
     }
     return { beats: beats.sort((a, b) => a.t - b.t), big };
   }
@@ -873,8 +882,306 @@ ${text}`, { modelTier: 'default' });
     shadowed(g, () => { g.fillStyle = bg; rr(g, x, y - h / 2, w, h, h / 2); g.fill(); });
     g.fillStyle = fg; g.textAlign = 'left'; g.fillText(text, x + size * 0.65, y + size * 0.36); return w;
   }
+  /* ================= ILLUSTRATED SCENES: calm, flat drawings in the theme colours ================= */
+  // each scene draws inside a w x h panel centred on the origin; p = entrance (0..1), t = seconds since the scene began
+  const SC = {};
+  const sm = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+  const col = (c, a) => { if (c[0] !== '#') return c; const n = parseInt(c.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
+  function strokeIt(g, c, w) { g.strokeStyle = c; g.lineWidth = w; g.lineCap = 'round'; g.lineJoin = 'round'; g.stroke(); }
+  function rays(g, x, y, r0, r1, n, rot, c, a) { g.save(); g.translate(x, y); g.rotate(rot); g.strokeStyle = col(c, a); g.lineWidth = 10; g.lineCap = 'round'; for (let i = 0; i < n; i++) { const q = i / n * Math.PI * 2; g.beginPath(); g.moveTo(Math.cos(q) * r0, Math.sin(q) * r0); g.lineTo(Math.cos(q) * r1, Math.sin(q) * r1); g.stroke(); } g.restore(); }
+  function glow(g, x, y, r, c, a) { const rg = g.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, col(c, a)); rg.addColorStop(1, col(c, 0)); g.fillStyle = rg; g.fillRect(x - r, y - r, r * 2, r * 2); }
+  function hills(g, w, h, y, c) { g.beginPath(); g.moveTo(-w / 2, h / 2); g.lineTo(-w / 2, y + 30); g.bezierCurveTo(-w / 4, y - 40, -w / 10, y - 30, 0, y + 10); g.bezierCurveTo(w / 6, y + 50, w / 3, y - 50, w / 2, y); g.lineTo(w / 2, h / 2); g.closePath(); g.fillStyle = c; g.fill(); }
+  SC.sunrise = (g, w, h, p, t, C) => {
+    const hy = h * 0.18, sy = hy - 20 - 150 * p;
+    glow(g, 0, sy, 420, C.acc, 0.35 * p);
+    g.save(); g.beginPath(); g.rect(-w / 2, -h / 2, w, hy + h / 2); g.clip();
+    rays(g, 0, sy, 170, 260 + 20 * Math.sin(t * 1.2), 14, t * 0.08, C.acc, 0.55 * p);
+    g.beginPath(); g.arc(0, sy, 140, 0, Math.PI * 2); g.fillStyle = C.acc; g.fill(); g.restore();
+    hills(g, w, h, hy, C.ink);
+    g.globalAlpha *= 0.4; hills(g, w * 1.2, h, hy + 70, C.soft); g.globalAlpha /= 0.4;
+  };
+  SC.cross = (g, w, h, p, t, C) => {
+    const base = h * 0.26; glow(g, 0, -40, 360, C.acc, 0.4 * sm(0.3, 1, p));
+    rays(g, 0, -60, 220, 300 + 15 * Math.sin(t), 18, t * 0.05, C.acc, 0.4 * sm(0.4, 1, p));
+    const v = sm(0, 0.6, p), hz = sm(0.45, 1, p);
+    g.fillStyle = C.ink; rr(g, -26, base - 430 * v, 52, 430 * v, 10); g.fill();
+    if (hz > 0) { rr(g, -150 * hz, base - 330, 300 * hz, 50, 10); g.fill(); }
+    g.beginPath(); g.ellipse(0, base + 40, w * 0.42, 60, 0, Math.PI, 0); g.fillStyle = C.acc; g.fill();
+    g.fillStyle = C.ink; g.fillRect(-w / 2, base + 40, w, h / 2 - base - 40);
+  };
+  SC.bible = (g, w, h, p, t, C) => {
+    const y = 120; glow(g, 0, y - 160, 330, C.acc, 0.45 * p); rays(g, 0, y - 60, 170, 250 + 12 * Math.sin(t * 1.3), 11, -Math.PI / 2 + Math.sin(t * 0.4) * 0.05, C.acc, 0.5 * p);
+    const pw = 260, open = sm(0, 0.7, p);
+    for (const s of [-1, 1]) {
+      g.save(); g.scale(s, 1); g.beginPath(); g.moveTo(0, y - 110); g.bezierCurveTo(80, y - 140 * open - 20, 180, y - 140 * open - 10, pw, y - 120 * open); g.lineTo(pw, y + 70); g.bezierCurveTo(180, y + 50, 80, y + 50, 0, y + 80); g.closePath();
+      g.fillStyle = C.light; g.fill(); strokeIt(g, C.ink, 10);
+      for (let i = 0; i < 5; i++) { const k = sm(0.4 + i * 0.1, 0.6 + i * 0.1, p); if (!k) continue; g.beginPath(); const ly = y - 70 * open + i * 26; g.moveTo(40, ly); g.lineTo(40 + (pw - 80) * k * (i === 4 ? 0.6 : 1), ly - 6 * open); strokeIt(g, col(C.ink, 0.35), 7); }
+      g.restore();
+    }
+    g.beginPath(); g.moveTo(-pw - 14, y + 80); g.quadraticCurveTo(0, y + 130, pw + 14, y + 80); strokeIt(g, C.acc, 18);
+  };
+  SC.dove = (g, w, h, p, t, C) => {
+    g.save(); g.globalAlpha *= 0.35 * p; g.beginPath(); g.moveTo(-60, -h / 2); g.lineTo(60, -h / 2); g.lineTo(220, h / 2); g.lineTo(-220, h / 2); g.closePath(); const lg = g.createLinearGradient(0, -h / 2, 0, h / 2); lg.addColorStop(0, col(C.acc, 0.9)); lg.addColorStop(1, col(C.acc, 0)); g.fillStyle = lg; g.fill(); g.restore();
+    const y = -40 - 120 * (1 - p) + Math.sin(t * 1.4) * 10, f = Math.sin(t * 2.4) * 0.35;
+    g.save(); g.translate(0, y); g.fillStyle = C.light;
+    for (const s of [-1, 1]) { g.save(); g.scale(s, 1); g.rotate(-f); g.beginPath(); g.moveTo(10, -10); g.bezierCurveTo(90, -120, 200, -130, 260, -100); g.bezierCurveTo(200, -60, 150, -10, 40, 20); g.closePath(); g.fill(); strokeIt(g, C.ink, 8); g.restore(); }
+    g.beginPath(); g.ellipse(0, 10, 50, 80, 0, 0, Math.PI * 2); g.fill(); strokeIt(g, C.ink, 8);
+    g.beginPath(); g.arc(0, -78, 32, 0, Math.PI * 2); g.fill(); strokeIt(g, C.ink, 8);
+    g.beginPath(); g.moveTo(-10, -60); g.lineTo(0, -40); g.lineTo(10, -60); g.fillStyle = C.acc; g.fill();
+    g.beginPath(); g.moveTo(-30, 80); g.lineTo(0, 150); g.lineTo(30, 80); g.closePath(); g.fillStyle = C.light; g.fill(); strokeIt(g, C.ink, 8);
+    g.restore();
+  };
+  SC.flame = (g, w, h, p, t, C) => {
+    const s = 0.4 + 0.6 * p, fl = Math.sin(t * 7) * 0.04 + Math.sin(t * 11.3) * 0.03; glow(g, 0, 0, 360, C.acc, 0.45 * p);
+    const shape = (k, c) => { g.save(); g.translate(0, 180); g.scale(k * s * (1 - fl), k * s * (1 + fl)); g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(-170, -10, -170, -200, -60, -300); g.bezierCurveTo(-40, -230, -10, -220, 0, -200); g.bezierCurveTo(20, -300, 40, -360, 10, -440); g.bezierCurveTo(160, -360, 190, -160, 140, -60); g.bezierCurveTo(110, -10, 60, 0, 0, 0); g.closePath(); g.fillStyle = c; g.fill(); g.restore(); };
+    shape(1, C.acc); shape(0.62, C.light); shape(0.3, col(C.acc, 0.8));
+    g.fillStyle = C.ink; rr(g, -150, 190, 300, 36, 18); g.fill();
+  };
+  SC.path = (g, w, h, p, t, C) => {
+    const hy = -h * 0.12; g.fillStyle = col(C.acc, 0.25); g.fillRect(-w / 2, hy, w, h / 2 - hy);
+    g.beginPath(); g.arc(0, hy, 90, Math.PI, 0); g.fillStyle = C.acc; g.fill(); glow(g, 0, hy, 300, C.acc, 0.3);
+    g.beginPath(); g.moveTo(-14, hy); g.lineTo(14, hy); g.lineTo(w * 0.36, h / 2); g.lineTo(-w * 0.36, h / 2); g.closePath(); g.fillStyle = C.ink; g.fill();
+    g.save(); g.clip(); g.strokeStyle = C.light; g.lineCap = 'round';
+    for (let i = 0; i < 9; i++) { const z = ((i + t * 0.5) % 9) / 9, y = hy + (h / 2 - hy) * z * z, ww = 3 + 14 * z * z, len = 6 + 50 * z * z; g.globalAlpha = sm(0, 0.15, z) * p; g.lineWidth = ww; g.beginPath(); g.moveTo(0, y); g.lineTo(0, y + len); g.stroke(); }
+    g.restore();
+    g.fillStyle = C.ink; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(s * w / 2, hy + 60); g.quadraticCurveTo(s * w * 0.3, hy - 10, s * 60, hy); g.lineTo(s * w / 2, hy); g.fill(); }
+  };
+  SC.mountain = (g, w, h, p, t, C) => {
+    const b = h * 0.35;
+    g.beginPath(); g.moveTo(-w / 2, b); g.lineTo(-w * 0.22, -40); g.lineTo(0, b); g.fillStyle = col(C.ink, 0.45); g.fill();
+    g.beginPath(); g.moveTo(-w * 0.32, b); g.lineTo(w * 0.08, -h * 0.36); g.lineTo(w * 0.5, b); g.closePath(); g.fillStyle = C.ink; g.fill();
+    g.beginPath(); g.moveTo(w * 0.08 - 70, -h * 0.36 + 105); g.lineTo(w * 0.08, -h * 0.36); g.lineTo(w * 0.08 + 70, -h * 0.36 + 105); g.lineTo(w * 0.08 + 30, -h * 0.36 + 80); g.lineTo(w * 0.08, -h * 0.36 + 110); g.lineTo(w * 0.08 - 30, -h * 0.36 + 80); g.closePath(); g.fillStyle = C.light; g.fill();
+    // a trail climbing to the top, then a flag
+    const pts = [[-w * 0.28, b - 10], [-60, b - 70], [60, b - 130], [-20, b - 210], [80, -h * 0.36 + 150], [w * 0.08, -h * 0.36 + 10]], k = sm(0, 0.8, p) * (pts.length - 1);
+    g.beginPath(); g.moveTo(...pts[0]); for (let i = 1; i <= Math.floor(k); i++) g.lineTo(...pts[i]); const i0 = Math.floor(k); if (i0 < pts.length - 1) { const f = k - i0; g.lineTo(pts[i0][0] + (pts[i0 + 1][0] - pts[i0][0]) * f, pts[i0][1] + (pts[i0 + 1][1] - pts[i0][1]) * f); }
+    g.setLineDash([2, 22]); strokeIt(g, C.acc, 12); g.setLineDash([]);
+    const fk = sm(0.75, 1, p); if (fk) { const x = w * 0.08, y = -h * 0.36; g.fillStyle = C.light; g.fillRect(x - 3, y - 120 * fk, 7, 120 * fk); g.beginPath(); g.moveTo(x + 4, y - 120 * fk); g.quadraticCurveTo(x + 50, y - 120 * fk + 10 + Math.sin(t * 3) * 8, x + 90, y - 105 * fk); g.lineTo(x + 4, y - 70 * fk); g.fillStyle = C.acc; g.fill(); }
+  };
+  SC.seed = (g, w, h, p, t, C) => {
+    const gy = h * 0.22, grow = sm(0.05, 1, p) * (0.8 + 0.2 * sm(0, 6, t));
+    g.beginPath(); g.ellipse(0, gy + 40, w * 0.4, 70, 0, Math.PI, 0); g.fillStyle = C.ink; g.fill(); g.fillRect(-w / 2, gy + 40, w, h / 2 - gy - 40);
+    const top = gy - 360 * grow, sway = Math.sin(t * 1.1) * 8 * grow;
+    g.beginPath(); g.moveTo(0, gy); g.quadraticCurveTo(-20, (gy + top) / 2, sway, top); strokeIt(g, C.acc, 16);
+    const leaf = (y, s, k) => { if (k <= 0) return; g.save(); g.translate(sway * 0.5, y); g.scale(s * k, k); g.rotate(-0.4 + Math.sin(t * 1.3 + y) * 0.04); g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(40, -70, 130, -70, 170, -20); g.bezierCurveTo(120, 20, 50, 20, 0, 0); g.fillStyle = C.acc; g.fill(); g.beginPath(); g.moveTo(10, -4); g.lineTo(140, -24); strokeIt(g, col(C.light, 0.6), 5); g.restore(); };
+    leaf(gy - 120 * grow, 1, sm(0.3, 0.6, p)); leaf(gy - 220 * grow, -1, sm(0.45, 0.75, p)); leaf(top + 30, 0.7, sm(0.65, 0.95, p));
+    const bk = sm(0.85, 1, p); if (bk) { g.beginPath(); g.arc(sway, top - 16, 30 * bk, 0, Math.PI * 2); g.fillStyle = C.light; g.fill(); strokeIt(g, C.acc, 8); }
+  };
+  SC.lamp = (g, w, h, p, t, C) => {
+    const fl = 1 + Math.sin(t * 6) * 0.05 + Math.sin(t * 9.7) * 0.04; glow(g, 0, -120, 420 * (0.6 + 0.4 * p) * fl, C.acc, 0.55);
+    g.fillStyle = C.light; rr(g, -70, -40, 140, 280, 18); g.fill(); g.fillStyle = col(C.ink, 0.12); g.fillRect(30, -40, 40, 280);
+    g.beginPath(); g.moveTo(0, -40); g.lineTo(0, -70); strokeIt(g, C.ink, 8);
+    g.save(); g.translate(0, -70); g.scale(fl * p, (2 - fl) * p); g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(-46, -10, -36, -80, 0, -140); g.bezierCurveTo(36, -80, 46, -10, 0, 0); g.fillStyle = C.acc; g.fill(); g.beginPath(); g.moveTo(0, -6); g.bezierCurveTo(-20, -14, -16, -50, 0, -80); g.bezierCurveTo(16, -50, 20, -14, 0, -6); g.fillStyle = C.light; g.fill(); g.restore();
+    g.fillStyle = C.ink; rr(g, -150, 240, 300, 40, 20); g.fill();
+  };
+  SC.heart = (g, w, h, p, t, C) => {
+    const s = (1 + Math.sin(t * 3.2) * 0.035 * sm(0.8, 1, p)) * 1.25; glow(g, 0, 0, 380, C.acc, 0.35 * p);
+    g.save(); g.scale(s, s); g.beginPath(); g.moveTo(0, 150); g.bezierCurveTo(-260, -20, -180, -230, 0, -120); g.bezierCurveTo(180, -230, 260, -20, 0, 150); g.closePath();
+    const k = sm(0.35, 0.9, p); g.globalAlpha *= k; g.fillStyle = C.acc; g.fill(); g.globalAlpha /= k || 1;
+    g.setLineDash([1400 * sm(0, 0.7, p), 1400]); strokeIt(g, C.ink, 12); g.setLineDash([]);
+    g.beginPath(); g.moveTo(-110, -60); g.quadraticCurveTo(-120, -110, -70, -120); g.globalAlpha *= k; strokeIt(g, col(C.light, 0.7), 12); g.restore();
+  };
+  SC.storm = (g, w, h, p, t, C) => {
+    const calmK = sm(2.2, 4, t), amp = 34 * (1 - calmK) + 8;
+    if (calmK > 0) { g.save(); g.globalAlpha *= calmK; g.beginPath(); g.arc(w * 0.24, -h * 0.22, 80, 0, Math.PI * 2); g.fillStyle = C.acc; g.fill(); glow(g, w * 0.24, -h * 0.22, 240, C.acc, 0.4); g.restore(); }
+    g.save(); g.globalAlpha *= 1 - calmK; g.fillStyle = col(C.ink, 0.55); for (const [x, y, r] of [[-200, -200, 90], [-80, -230, 110], [60, -210, 90], [170, -190, 70]]) { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); }
+    g.strokeStyle = col(C.ink, 0.5); g.lineWidth = 6; g.lineCap = 'round'; for (let i = 0; i < 14; i++) { const x = -w / 2 + ((i * 97 + t * 260) % w), y = -140 + ((i * 53 + t * 520) % 260); g.beginPath(); g.moveTo(x, y); g.lineTo(x - 14, y + 40); g.stroke(); }
+    g.restore();
+    const wave = (yy, ph, c) => { g.beginPath(); g.moveTo(-w / 2, h / 2); for (let x = -w / 2; x <= w / 2; x += 20) g.lineTo(x, yy + Math.sin(x / 70 + t * 1.6 + ph) * amp); g.lineTo(w / 2, h / 2); g.closePath(); g.fillStyle = c; g.fill(); };
+    wave(90, 0, col(C.acc, 0.5));
+    const by = 60 + Math.sin(t * 1.6 + 0.0) * amp, rot = Math.cos(t * 1.6) * amp / 260;
+    g.save(); g.translate(0, by); g.rotate(rot); g.beginPath(); g.moveTo(-150, 0); g.lineTo(150, 0); g.lineTo(100, 60); g.lineTo(-100, 60); g.closePath(); g.fillStyle = C.light; g.fill(); strokeIt(g, C.ink, 9);
+    g.fillStyle = C.ink; g.fillRect(-4, -190, 8, 190); g.beginPath(); g.moveTo(8, -180); g.lineTo(110, -20); g.lineTo(8, -20); g.closePath(); g.fillStyle = C.light; g.fill(); strokeIt(g, C.ink, 8); g.restore();
+    wave(140, 1.4, C.ink);
+  };
+  SC.door = (g, w, h, p, t, C) => {
+    const dw = 260, dh = 460, o = sm(0.1, 1, p);
+    g.save(); g.globalAlpha *= o; g.beginPath(); g.moveTo(-dw / 2, dh / 2 - 40); g.lineTo(dw / 2, dh / 2 - 40); g.lineTo(dw * 1.4, h / 2); g.lineTo(-dw * 1.4, h / 2); g.closePath(); const lg = g.createLinearGradient(0, dh / 2, 0, h / 2); lg.addColorStop(0, col(C.acc, 0.7)); lg.addColorStop(1, col(C.acc, 0)); g.fillStyle = lg; g.fill(); g.restore();
+    g.fillStyle = C.acc; g.fillRect(-dw / 2, -dh / 2 - 40, dw, dh); glow(g, 0, -40, 260, C.light, 0.5 * o);
+    rays(g, 0, -40, 60, 120, 10, t * 0.1, C.light, 0.5 * o);
+    const ow = dw * (1 - 0.8 * o); g.beginPath(); g.moveTo(-dw / 2, -dh / 2 - 40); g.lineTo(-dw / 2 + ow, -dh / 2 - 40 + 30 * o); g.lineTo(-dw / 2 + ow, dh / 2 - 40 - 30 * o); g.lineTo(-dw / 2, dh / 2 - 40); g.closePath(); g.fillStyle = C.ink; g.fill();
+    g.beginPath(); g.arc(-dw / 2 + ow - 30 * (1 - o) - 8, -20, 12, 0, Math.PI * 2); g.fillStyle = C.acc; g.fill();
+    g.strokeStyle = C.ink; g.lineWidth = 20; g.strokeRect(-dw / 2 - 10, -dh / 2 - 50, dw + 20, dh + 10);
+  };
+  SC.chains = (g, w, h, p, t, C) => {
+    const br = sm(0.55, 0.85, p), link = (x, y, r, c) => { g.save(); g.translate(x, y); g.rotate(r); rr(g, -80, -38, 160, 76, 38); strokeIt(g, c, 22); g.restore(); };
+    const gap = 140 * br;
+    link(-330 - gap, 0, 0, C.ink); link(-200 - gap, 0, Math.PI / 2 * 0 + 0.0, C.ink);
+    g.save(); g.translate(-gap * 0.5, 0); g.rotate(-0.5 * br); g.beginPath(); g.arc(-60, 0, 38, Math.PI / 2, Math.PI * 1.5); g.lineTo(10, -38); strokeIt(g, C.ink, 22); g.restore();
+    g.save(); g.translate(gap * 0.5, 0); g.rotate(0.5 * br); g.beginPath(); g.arc(60, 0, 38, -Math.PI / 2, Math.PI / 2); g.lineTo(-10, 38); strokeIt(g, C.ink, 22); g.restore();
+    link(200 + gap, 0, 0, C.ink); link(330 + gap, 0, 0, C.ink);
+    if (br > 0) { g.save(); g.globalAlpha *= sm(0, 0.3, br) * (1 - sm(0.6, 1, br) * 0.6); rays(g, 0, 0, 40 + 60 * br, 120 + 120 * br, 10, 0.3, C.acc, 1); g.restore(); glow(g, 0, 0, 260, C.acc, 0.5 * br); }
+  };
+  SC.anchor = (g, w, h, p, t, C) => {
+    const sway = Math.sin(t * 1.1) * 0.06; g.save(); g.translate(0, -h / 2 + 30 + (1 - p) * -80); g.rotate(sway);
+    g.beginPath(); g.moveTo(0, 0); g.lineTo(0, 80); g.setLineDash([18, 14]); strokeIt(g, col(C.ink, 0.6), 10); g.setLineDash([]);
+    g.translate(0, 150); g.beginPath(); g.arc(0, 0, 40, 0, Math.PI * 2); strokeIt(g, C.ink, 18);
+    g.beginPath(); g.moveTo(0, 40); g.lineTo(0, 330); g.moveTo(-110, 110); g.lineTo(110, 110); g.moveTo(-190, 230); g.quadraticCurveTo(-170, 340, 0, 340); g.quadraticCurveTo(170, 340, 190, 230); strokeIt(g, C.ink, 26);
+    for (const s of [-1, 1]) { g.beginPath(); g.moveTo(s * 190, 200); g.lineTo(s * 160, 250); g.lineTo(s * 220, 250); g.closePath(); g.fillStyle = C.ink; g.fill(); }
+    g.restore();
+    g.globalAlpha *= 0.5; g.beginPath(); g.moveTo(-w / 2, -h / 2); for (let x = -w / 2; x <= w / 2; x += 20) g.lineTo(x, -h / 2 + 24 + Math.sin(x / 60 + t * 1.5) * 10); g.lineTo(w / 2, -h / 2); g.fillStyle = C.acc; g.fill(); g.globalAlpha /= 0.5;
+  };
+  SC.shield = (g, w, h, p, t, C) => {
+    g.save(); g.scale(0.8 + 0.2 * p, 0.8 + 0.2 * p); glow(g, 0, 0, 360, C.acc, 0.35 * p);
+    const path = () => { g.beginPath(); g.moveTo(0, -250); g.quadraticCurveTo(120, -200, 210, -210); g.quadraticCurveTo(220, 100, 0, 260); g.quadraticCurveTo(-220, 100, -210, -210); g.quadraticCurveTo(-120, -200, 0, -250); g.closePath(); };
+    path(); g.fillStyle = C.ink; g.fill(); g.save(); path(); g.clip(); g.fillStyle = C.acc; g.fillRect(0, -260, 230, 530);
+    const sx = -400 + ((t * 300) % 1400); g.globalAlpha *= 0.35; g.fillStyle = C.light; g.beginPath(); g.moveTo(sx, -260); g.lineTo(sx + 70, -260); g.lineTo(sx - 60, 270); g.lineTo(sx - 130, 270); g.fill(); g.restore();
+    const k = sm(0.4, 1, p); g.fillStyle = C.light; rr(g, -18, -150, 36, 280 * k, 8); g.fill(); if (k > 0.5) { rr(g, -90, -80, 180 * sm(0.5, 1, k), 36, 8); g.fill(); }
+    g.restore();
+  };
+  SC.water = (g, w, h, p, t, C) => {
+    const cy = 120; g.fillStyle = col(C.acc, 0.25); g.beginPath(); g.ellipse(0, cy, w * 0.45, 120, 0, 0, Math.PI * 2); g.fill();
+    for (let i = 0; i < 4; i++) { const k = ((t * 0.35 + i / 4) % 1); g.beginPath(); g.ellipse(0, cy, 40 + 360 * k, 12 + 100 * k, 0, 0, Math.PI * 2); g.globalAlpha = (1 - k) * p; strokeIt(g, C.ink, 8); }
+    g.globalAlpha = p; const dy = -260 + ((t * 1.0) % 1.4) / 1.4 * 360, dk = dy < cy - 20 ? 1 : 0;
+    if (dk) { g.beginPath(); g.moveTo(0, dy - 60); g.bezierCurveTo(30, dy - 10, 40, dy + 30, 0, dy + 40); g.bezierCurveTo(-40, dy + 30, -30, dy - 10, 0, dy - 60); g.fillStyle = C.acc; g.fill(); }
+  };
+  SC.crown = (g, w, h, p, t, C) => {
+    const y = -120 * (1 - p) + 30; glow(g, 0, y, 360, C.acc, 0.4 * p);
+    g.save(); g.translate(0, y); g.beginPath(); g.moveTo(-230, 120); g.lineTo(-250, -110); g.lineTo(-120, 0); g.lineTo(0, -160); g.lineTo(120, 0); g.lineTo(250, -110); g.lineTo(230, 120); g.closePath(); g.fillStyle = C.acc; g.fill(); strokeIt(g, C.ink, 12);
+    g.fillStyle = C.ink; rr(g, -240, 120, 480, 60, 14); g.fill();
+    for (const [x, yy] of [[-250, -110], [0, -160], [250, -110]]) { g.beginPath(); g.arc(x, yy - 10, 24, 0, Math.PI * 2); g.fillStyle = C.light; g.fill(); strokeIt(g, C.ink, 8); }
+    for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(-140 + i * 140, 150, 16, 0, Math.PI * 2); g.fillStyle = i === 1 ? C.acc : C.light; g.fill(); }
+    const tw = (x, yy, ph) => { const k = Math.max(0, Math.sin(t * 2.4 + ph)) * p; if (!k) return; g.save(); g.translate(x, yy); g.scale(k, k); g.beginPath(); for (let i = 0; i < 4; i++) { g.lineTo(0, -40); g.lineTo(8, -8); g.rotate(Math.PI / 2); } g.fillStyle = C.light; g.fill(); g.restore(); };
+    tw(-300, -200, 0); tw(310, -40, 2); tw(130, -250, 4);
+    g.restore();
+  };
+  SC.stars = (g, w, h, p, t, C) => {
+    g.fillStyle = C.ink; rr(g, -w / 2, -h / 2, w, h, 30); g.fill();
+    let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 60; i++) { const x = (rnd() - 0.5) * w * 0.95, y = (rnd() - 0.5) * h * 0.9, r = 2 + rnd() * 5, ph = rnd() * 6; g.globalAlpha = p * (0.4 + 0.6 * (0.5 + 0.5 * Math.sin(t * 2 + ph))); g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fillStyle = C.light; g.fill(); }
+    g.globalAlpha = p; const pts = [[-260, 40], [-150, -60], [-30, -20], [80, -140], [200, -90], [260, 60]], k = sm(0.2, 1, p) * (pts.length - 1);
+    g.beginPath(); g.moveTo(...pts[0]); for (let i = 1; i <= Math.floor(k); i++) g.lineTo(...pts[i]); strokeIt(g, col(C.acc, 0.8), 5);
+    pts.forEach(([x, y], i) => { if (i > k + 0.01) return; g.beginPath(); g.arc(x, y, 12, 0, Math.PI * 2); g.fillStyle = C.acc; g.fill(); glow(g, x, y, 50, C.acc, 0.5); });
+    const sh = (t * 0.45) % 3; if (sh < 0.6) { const q = sh / 0.6, x = -w * 0.4 + w * 0.6 * q, y = -h * 0.4 + h * 0.25 * q; g.globalAlpha = p * (1 - q); g.beginPath(); g.moveTo(x, y); g.lineTo(x - 120, y - 50); strokeIt(g, C.light, 5); }
+  };
+  SC.hourglass = (g, w, h, p, t, C) => {
+    const k = clamp(0.15 + t / 8, 0, 0.95), H2 = 240, W2 = 170;
+    g.fillStyle = C.ink; rr(g, -W2 - 40, -H2 - 40, 2 * W2 + 80, 40, 14); g.fill(); rr(g, -W2 - 40, H2, 2 * W2 + 80, 40, 14); g.fill();
+    g.beginPath(); g.moveTo(-W2, -H2); g.lineTo(W2, -H2); g.bezierCurveTo(W2, -60, 18, -30, 18, 0); g.bezierCurveTo(18, 30, W2, 60, W2, H2); g.lineTo(-W2, H2); g.bezierCurveTo(-W2, 60, -18, 30, -18, 0); g.bezierCurveTo(-18, -30, -W2, -60, -W2, -H2); g.closePath();
+    g.fillStyle = col(C.light, 0.35); g.fill(); strokeIt(g, C.ink, 10);
+    g.save(); g.clip(); g.fillStyle = C.acc; const top = -H2 + (H2 - 20) * k; g.fillRect(-W2, top, 2 * W2, -top); const bh = (H2 - 20) * k; g.beginPath(); g.moveTo(-W2, H2); g.lineTo(-W2 + 30, H2 - bh * 0.8); g.quadraticCurveTo(0, H2 - bh * 1.3, W2 - 30, H2 - bh * 0.8); g.lineTo(W2, H2); g.fill();
+    g.fillRect(-4, 0, 8, H2 - bh); g.restore();
+  };
+  SC.tree = (g, w, h, p, t, C) => {
+    const gy = h * 0.12, k = sm(0, 0.7, p), r = sm(0.3, 1, p);
+    g.fillStyle = col(C.ink, 0.25); g.fillRect(-w / 2, gy, w, h / 2 - gy);
+    const roots = [[-200, 160], [-90, 230], [30, 250], [160, 200], [240, 120]];
+    for (const [x, y] of roots) { g.beginPath(); g.moveTo(0, gy); g.quadraticCurveTo(x * 0.3, gy + y * 0.6, x * r, gy + y * r); strokeIt(g, C.ink, 12); }
+    g.fillStyle = C.ink; g.beginPath(); g.moveTo(-34, gy); g.lineTo(-18, gy - 200 * k); g.lineTo(18, gy - 200 * k); g.lineTo(34, gy); g.fill();
+    const sway = Math.sin(t * 0.9) * 6;
+    for (const [x, y, rad, c] of [[-130, -190, 100, C.acc], [120, -200, 105, C.acc], [0, -270, 125, C.acc], [-50, -300, 34, col(C.light, 0.3)]]) { const q = sm(0.2, 0.9, p); g.beginPath(); g.arc(x + sway, gy + y * k, rad * q, 0, Math.PI * 2); g.fillStyle = c; g.fill(); }
+  };
+  SC.people = (g, w, h, p, t, C) => {
+    const n = 5, xs = [-300, -150, 0, 150, 300], hs = [0.9, 1, 1.12, 1, 0.9];
+    g.beginPath(); g.ellipse(0, 40, 360, 300, 0, Math.PI * 1.08, Math.PI * 1.92); g.setLineDash([2, 22]); strokeIt(g, col(C.acc, sm(0.6, 1, p)), 10); g.setLineDash([]);
+    for (let i = 0; i < n; i++) {
+      const k = sm(i * 0.12, i * 0.12 + 0.4, p); if (!k) continue; const s = hs[i], x = xs[i], bob = Math.sin(t * 1.5 + i) * 4;
+      g.save(); g.globalAlpha *= k; g.translate(x, 220 + (1 - k) * 40 + bob); g.scale(s, s);
+      g.fillStyle = i === 2 ? C.acc : C.ink; g.beginPath(); g.moveTo(-70, 0); g.quadraticCurveTo(-70, -160, 0, -160); g.quadraticCurveTo(70, -160, 70, 0); g.closePath(); g.fill();
+      g.beginPath(); g.arc(0, -215, 48, 0, Math.PI * 2); g.fill(); g.restore();
+    }
+    g.save(); g.globalAlpha *= sm(0.7, 1, p); g.translate(0, -230); g.scale(0.5, 0.5); g.beginPath(); g.moveTo(0, 50); g.bezierCurveTo(-130, -20, -90, -120, 0, -60); g.bezierCurveTo(90, -120, 130, -20, 0, 50); g.fillStyle = C.acc; g.fill(); g.restore();
+  };
+  SC.bread = (g, w, h, p, t, C) => {
+    g.fillStyle = col(C.ink, 0.25); rr(g, -w * 0.42, 150, w * 0.84, 30, 15); g.fill();
+    g.save(); g.translate(-130, 80 + (1 - p) * 30); g.beginPath(); g.ellipse(0, 0, 190, 80, 0, Math.PI, 0); g.lineTo(190, 60); g.lineTo(-190, 60); g.closePath(); g.fillStyle = C.acc; g.fill(); strokeIt(g, C.ink, 10);
+    for (const x of [-90, -20, 50]) { g.beginPath(); g.moveTo(x, -50); g.lineTo(x + 40, -20); strokeIt(g, col(C.light, 0.8), 8); } g.restore();
+    g.save(); g.translate(180, 0 + (1 - p) * 30); g.beginPath(); g.moveTo(-90, -120); g.lineTo(90, -120); g.quadraticCurveTo(90, 10, 0, 20); g.quadraticCurveTo(-90, 10, -90, -120); g.fillStyle = C.light; g.fill(); strokeIt(g, C.ink, 10);
+    g.beginPath(); g.moveTo(-80, -80); g.lineTo(80, -80); g.quadraticCurveTo(74, 8, 0, 14); g.quadraticCurveTo(-74, 8, -80, -80); g.fillStyle = '#8f1d2c'; g.fill();
+    g.fillStyle = C.ink; g.fillRect(-8, 20, 16, 110); rr(g, -70, 130, 140, 24, 12); g.fill(); g.restore();
+    for (let i = 0; i < 3; i++) { const x = -190 + i * 60, ph = t * 1.2 + i; g.save(); g.globalAlpha *= p * (0.35 + 0.25 * Math.sin(ph)); g.beginPath(); g.moveTo(x, -30); g.bezierCurveTo(x - 30, -90, x + 30, -130, x, -200 - 10 * Math.sin(ph)); strokeIt(g, C.ink, 8); g.restore(); }
+  };
+  SC.key = (g, w, h, p, t, C) => {
+    const k = sm(0, 0.7, p), un = sm(0.75, 1, p);
+    g.save(); g.translate(180, -20); g.fillStyle = C.ink; rr(g, -120, -40, 240, 230, 30); g.fill();
+    g.beginPath(); g.moveTo(-80, -40); g.lineTo(-80, -110 - 40 * un); g.arc(0, -110 - 40 * un, 80, Math.PI, 0); g.lineTo(80, -40 - 60 * un); strokeIt(g, C.ink, 30);
+    g.beginPath(); g.arc(0, 50, 26, 0, Math.PI * 2); g.fillStyle = C.acc; g.fill(); g.fillRect(-10, 60, 20, 60); g.restore();
+    g.save(); g.translate(-420 + 420 * k, 70); g.rotate(un * Math.PI / 2 * 0.5); g.beginPath(); g.arc(-200, 0, 60, 0, Math.PI * 2); strokeIt(g, C.acc, 26); g.beginPath(); g.moveTo(-140, 0); g.lineTo(150, 0); g.moveTo(90, 0); g.lineTo(90, 50); g.moveTo(140, 0); g.lineTo(140, 40); strokeIt(g, C.acc, 26); g.restore();
+    if (un) glow(g, 180, 30, 300, C.acc, 0.4 * un);
+  };
+  SC.world = (g, w, h, p, t, C) => {
+    const R = 260; glow(g, 0, 0, 400, C.acc, 0.3 * p); g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.fillStyle = C.acc; g.fill();
+    g.save(); g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.clip();
+    for (let i = 0; i < 6; i++) { const ph = ((i / 6 + t * 0.05) % 1) * Math.PI, rx = Math.abs(Math.cos(ph)) * R; g.beginPath(); g.ellipse(0, 0, rx, R, 0, 0, Math.PI * 2); strokeIt(g, col(C.light, 0.5), 5); }
+    for (const y of [-150, -60, 30, 120]) { const rx = Math.sqrt(Math.max(0, R * R - y * y)); g.beginPath(); g.moveTo(-rx, y); g.lineTo(rx, y); strokeIt(g, col(C.light, 0.4), 5); }
+    g.fillStyle = C.ink; const off = (t * 40) % (R * 4); for (const [x, y, a, b] of [[-120, -80, 90, 60], [100, 40, 120, 80], [-40, 140, 70, 40]]) { for (const d of [0, R * 4]) { g.beginPath(); g.ellipse(((x + off + R * 2) % (R * 4)) - R * 2 - d + R * 0, y, a, b, 0.3, 0, Math.PI * 2); g.fill(); } }
+    g.restore(); g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); strokeIt(g, C.ink, 10);
+    const q = t * 0.6; g.beginPath(); g.ellipse(0, 0, R + 70, 90, -0.35, 0, Math.PI * 2); strokeIt(g, col(C.ink, 0.35), 4);
+    g.beginPath(); g.arc(Math.cos(q) * (R + 70) * Math.cos(-0.35) - Math.sin(q) * 90 * Math.sin(-0.35), Math.cos(q) * (R + 70) * Math.sin(-0.35) + Math.sin(q) * 90 * Math.cos(-0.35), 16, 0, Math.PI * 2); g.fillStyle = C.light; g.fill();
+  };
+  const SCENES = Object.keys(SC);
+  // words that suggest a scene, for when Claude is not planning the reel
+  const SCENE_WORDS = {
+    sunrise: 'HOPE MORNING MERCIES DAWN SUNRISE RESTORE RESTORATION RESURRECTION RISEN TOMORROW', cross: 'CROSS CALVARY JESUS CHRIST SACRIFICE BLOOD SAVED SALVATION SAVIOUR SAVIOR REDEMPTION GRACE FORGIVEN FORGIVENESS',
+    bible: 'BIBLE SCRIPTURE SCRIPTURES WRITTEN STUDY TRUTH VERSE GOSPEL', dove: 'SPIRIT HOLY DOVE PEACE COMFORTER ANOINTING PRESENCE', flame: 'FIRE PASSION REVIVAL BURN BURNING ZEAL PENTECOST',
+    path: 'PATH JOURNEY WALK ROAD STEPS DIRECTION FOLLOW PURPOSE DESTINY', mountain: 'MOUNTAIN MOUNTAINS CHALLENGE OBSTACLE CLIMB GIANT GIANTS DIFFICULT', seed: 'SEED SEEDS GROW GROWTH GROWING FRUIT HARVEST SOW PLANT',
+    lamp: 'LIGHT LAMP DARKNESS DARK SHINE CANDLE PRAY PRAYER PRAYING', heart: 'LOVE HEART LOVED LOVES COMPASSION KINDNESS', storm: 'STORM STORMS FEAR AFRAID ANXIETY WORRY WIND WAVES TROUBLE',
+    door: 'DOOR DOORS OPPORTUNITY OPENED ACCESS INVITATION', chains: 'FREE FREEDOM CHAINS BONDAGE ADDICTION DELIVERANCE DELIVERED BROKEN', anchor: 'ANCHOR STEADY STABLE SECURE FIRM',
+    shield: 'PROTECT PROTECTION SHIELD ARMOUR ARMOR DEFEND SAFE SAFETY FAITHFUL', water: 'WATER RIVER THIRST THIRSTY WELL WASH BAPTISM REFRESH', crown: 'KING KINGDOM CROWN REIGN ROYAL THRONE GLORY VICTORY',
+    stars: 'STARS PROMISE PROMISES ABRAHAM DESCENDANTS HEAVEN HEAVENS DREAM', hourglass: 'WAIT WAITING PATIENCE PATIENT SEASON SEASONS', tree: 'ROOT ROOTS ROOTED TREE ABIDE ABIDING VINE BRANCHES',
+    people: 'FAMILY CHURCH COMMUNITY TOGETHER BROTHERS SISTERS FELLOWSHIP FRIENDS', bread: 'BREAD COMMUNION TABLE FEAST HUNGRY FOOD SUPPER', key: 'KEY KEYS SECRET UNLOCK AUTHORITY',
+    world: 'WORLD NATIONS MISSION MISSIONS EARTH EVERYWHERE GLOBAL'
+  };
+  const WORD2SCENE = {}; for (const [k, v] of Object.entries(SCENE_WORDS)) for (const w of v.split(' ')) WORD2SCENE[w] ||= k;
+  function addSceneWords(map) { for (const [w, k] of Object.entries(map || {})) if (SC[k]) WORD2SCENE[String(w).toUpperCase()] = k; }
+  function sceneVisual(g, b, since, dark, M) {
+    const name = SC[b.a] ? b.a : 'sunrise', p = calm(since / 1.1), pw = W - 120, ph = 640, cy = 1210;
+    const C = { ink: dark ? '#ffffff' : M.inkL, acc: dark ? M.accD : M.accL, light: '#ffffff', soft: dark ? M.light : M.dark[1] };
+    if (dark && C.acc === '#0e2132') C.acc = M.light;
+    if (!dark && C.ink === C.acc) C.ink = M.dark[1];
+    g.save(); g.translate(W / 2, cy);
+    shadowed(g, () => { g.fillStyle = dark ? 'rgba(255,255,255,.10)' : col(M.dark[1], 0.07); rr(g, -pw / 2, -ph / 2, pw, ph, 40); g.fill(); });
+    rr(g, -pw / 2, -ph / 2, pw, ph, 40); g.clip();
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    try { SC[name](g, pw, ph, p, since, C); } catch (e) {}
+    g.restore();
+    if (b.b) { g.save(); const a = calm((since - 0.5) / 0.7); g.globalAlpha *= a; g.font = '900 44px Montserrat'; const label = String(b.b).toUpperCase().slice(0, 34), lw = g.measureText(label).width + 58; pill(g, (W - lw) / 2, cy + ph / 2 + (1 - a) * 16, label, C.acc, C.acc === '#ffffff' || C.acc === '#ffe08a' || C.acc === M.light ? '#141414' : '#ffffff', 44); g.restore(); }
+  }
+  /* ---------- idea library: Victor's recurring themes, verses and pictures, distilled by Claude from his transcripts ---------- */
+  function plainTranscript(name, text) {
+    text = String(text).replace(/\r/g, '');
+    if (/\.(srt|vtt)$/i.test(name) || /-->/.test(text.slice(0, 2000))) text = text.split('\n').filter(l => !/-->/.test(l) && !/^\d+$/.test(l.trim()) && !/^WEBVTT/.test(l)).join(' ').replace(/<[^>]+>/g, '');
+    else if (/\.json$/i.test(name)) { try { const j = JSON.parse(text); text = (Array.isArray(j) ? j : j.segments || j.segs || []).map(s => s.text || '').join(' '); } catch (e) {} }
+    return text.replace(/\s+/g, ' ').trim();
+  }
+  async function buildIdeas(sample, files, lib, onProgress) {
+    lib = lib && lib.items ? lib : { items: [], sources: [] };
+    const jobs = [];
+    for (const f of files) { const tx = plainTranscript(f.name, f.text); for (let i = 0; i < tx.length; i += 24000) jobs.push({ name: f.name, part: Math.floor(i / 24000) + 1, text: tx.slice(i, i + 24000) }); }
+    let done = 0;
+    for (const j of jobs) {
+      onProgress && onProgress(done, jobs.length, j.name);
+      const prompt = `You help the social media editor of CharisFolks, a Christian ministry hosted by Victor Ojo. Below is part of a transcript of one of his podcast episodes or Bible lessons ("${j.name}").
+List the ideas in it that would make strong short-video moments, as JSON only:
+{"items":[{"theme":"the idea in 3 to 7 words","verses":["JOHN 15:5"],"phrase":"a memorable line he says, at most 14 words","picture":"one scene name","words":["KEYWORD"]}]}
+"picture" must be one of: ${SCENES.join(', ')}, the one that best shows the idea.
+"words": 1 to 4 single uppercase words he uses when he talks about this idea (so the app can recognise it later).
+Give 4 to 10 items. Quote verses only if he mentions them.
+
+Transcript:
+${j.text}`;
+      try {
+        const r = await sample.json(prompt, { modelTier: 'default' });
+        for (const it of (r.items || [])) if (it && it.theme) lib.items.push({ theme: String(it.theme).slice(0, 80), verses: (it.verses || []).map(String).slice(0, 3), phrase: String(it.phrase || '').slice(0, 120), picture: SC[it.picture] ? it.picture : '', words: (it.words || []).map(w => String(w).toUpperCase().replace(/[^A-Z']/g, '')).filter(w => w.length > 2).slice(0, 4), from: j.name });
+      } catch (e) { console.error(e); }
+      done++;
+    }
+    lib.sources = [...new Set([...(lib.sources || []), ...files.map(f => f.name)])];
+    lib.items = lib.items.slice(-600); lib.updated = new Date().toISOString().slice(0, 10);
+    onProgress && onProgress(done, jobs.length, '');
+    return lib;
+  }
+  // the most relevant ideas for a transcript, as short lines for Claude's prompt
+  function ideasText(lib, text, max = 30) {
+    if (!lib || !lib.items || !lib.items.length) return '';
+    const T = ' ' + String(text || '').toUpperCase() + ' ';
+    const sc = it => it.words.reduce((s, w) => s + (T.includes(' ' + w + ' ') ? 2 : 0), 0) + it.verses.reduce((s, v) => s + (T.includes(v.toUpperCase().split(' ')[0]) ? 1 : 0), 0);
+    return lib.items.map(it => ({ it, s: sc(it) })).sort((a, b) => b.s - a.s).slice(0, max)
+      .map(({ it }) => `- ${it.theme}${it.picture ? ' (picture: ' + it.picture + ')' : ''}${it.verses.length ? '; verses: ' + it.verses.join(', ') : ''}${it.phrase ? '; he says: "' + it.phrase + '"' : ''}`).join('\n');
+  }
+  function ideasWords(lib) { const m = {}; for (const it of (lib && lib.items) || []) if (it.picture) for (const w of it.words) if (!STOP.has(w)) m[w] = it.picture; return m; }
   // the info graphic for the current beat
   function visual(g, st, b, t, dark, M) {
+    if (b.kind === 'scene') return sceneVisual(g, b, t - b.t, dark, M);
     const since = t - b.t, inA = calm(since / 0.7), ink = dark ? '#ffffff' : M.inkL, acc = dark ? M.accD : M.accL;
     const cardBg = dark ? 'rgba(255,255,255,.14)' : M.dark[1], cardInk = dark ? M.accD : M.accD === M.dark[1] ? '#ffffff' : M.accD;
     const cy = 1080;
@@ -1077,13 +1384,34 @@ ${text}`, { modelTier: 'default' });
     if (ac.state !== 'running') throw new Error('Sound is blocked on this device. Tap the button again.');
     return ac;
   }
-  async function play(st, canvas, onEnd) {
-    const g = canvas.getContext('2d'), ac = await runningCtx(), buf = ac.createBuffer(1, st.audio.length, st.sr);
-    buf.copyToChannel(st.audio, 0); const src = ac.createBufferSource(); src.buffer = buf; src.connect(ac.destination);
-    const t0 = ac.currentTime + 0.05; src.start(t0); let stop = false;
-    const loop = () => { if (stop) return; const t = ac.currentTime - t0; frame(g, st, Math.max(0, t)); if (t < st.dur + END) requestAnimationFrame(loop); else { src.disconnect(); onEnd && onEnd(); } };
-    requestAnimationFrame(loop);
-    return () => { stop = true; try { src.stop(); } catch (e) {} src.disconnect(); };
+  // Preview player with pause, resume and seek. onTick(t, total, playing) drives the on-video controls.
+  async function play(st, canvas, onEnd, onTick) {
+    const g = canvas.getContext('2d'), ac = await runningCtx(), buf = ac.createBuffer(1, st.audio.length, st.sr), total = st.dur + END;
+    buf.copyToChannel(st.audio, 0);
+    let src = null, t0 = 0, pos = 0, playing = false, dead = false, raf = 0;
+    const halt = () => { if (src) { try { src.stop(); } catch (e) {} src.disconnect(); src = null; } };
+    const now = () => playing ? Math.max(0, ac.currentTime - t0) : pos;
+    const draw = t => { frame(g, st, Math.min(t, total)); onTick && onTick(Math.min(t, total), total, playing); };
+    const loop = () => {
+      raf = 0; if (dead || !playing) return; const t = now();
+      if (t >= total) { halt(); playing = false; pos = 0; draw(total); onEnd && onEnd(); return; }
+      draw(t); raf = requestAnimationFrame(loop);
+    };
+    const c = {
+      get playing() { return playing; }, get t() { return now(); }, total,
+      async resume() {
+        if (dead || playing) return; if (pos >= total - 0.05) pos = 0;
+        if (ac.state !== 'running') await ac.resume().catch(() => {});
+        src = ac.createBufferSource(); src.buffer = buf; src.connect(ac.destination);
+        const at = ac.currentTime + 0.04; if (pos < buf.duration) src.start(at, pos); t0 = at - pos; playing = true;
+        if (!raf) raf = requestAnimationFrame(loop);
+      },
+      pause() { if (!playing) return; pos = now(); playing = false; halt(); draw(pos); },
+      toggle() { return playing ? c.pause() : c.resume(); },
+      seek(t) { const was = playing; if (was) { playing = false; halt(); } pos = Math.max(0, Math.min(total, t)); draw(pos); if (was) c.resume(); },
+      stop() { dead = true; playing = false; halt(); if (raf) cancelAnimationFrame(raf); raf = 0; }
+    };
+    await c.resume(); return c;
   }
   function pickMime() {
     const c = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
@@ -1126,5 +1454,5 @@ ${text}`, { modelTier: 'default' });
     }
     return toWords(segs);
   }
-  return { audioCtx, runningCtx, parseGlossary, applyGlossary, claudeSpell, parseTimes, autoBeats, beatsToText, textToBeats, hostPhoto, voices, voiceAt, BEDS, makeBed, decodeTrack, cropPhoto, lenRange, fromSegs, fromSubtitles, transcribe, heuristicHighlights, claudeHighlights, applyFixes, retime, iconsFor, THEMES, CTA, ICONS, ready, palette, build, frame, play, record, fmt, END, W, H };
+  return { SCENES, addSceneWords, buildIdeas, ideasText, ideasWords, plainTranscript, audioCtx, runningCtx, parseGlossary, applyGlossary, claudeSpell, parseTimes, autoBeats, beatsToText, textToBeats, hostPhoto, voices, voiceAt, BEDS, makeBed, decodeTrack, cropPhoto, lenRange, fromSegs, fromSubtitles, transcribe, heuristicHighlights, claudeHighlights, applyFixes, retime, iconsFor, THEMES, CTA, ICONS, ready, palette, build, frame, play, record, fmt, END, W, H };
 })();

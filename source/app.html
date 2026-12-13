@@ -98,6 +98,21 @@ html{-webkit-text-size-adjust:100%;touch-action:manipulation}
 #offl:not([hidden]){display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}#offs{flex:1 1 16em}
 #upd{position:fixed;left:50%;transform:translateX(-50%);bottom:max(16px,env(safe-area-inset-bottom,0px));z-index:9;box-shadow:0 6px 24px rgba(0,0,0,.25)}
 @media(max-width:600px){.players{grid-template-columns:minmax(0,1fr)}table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);font-weight:600;flex:0 0 7em}}
+.fold>summary{display:flex;align-items:center;gap:12px;flex-wrap:wrap;cursor:pointer;list-style:none;min-height:44px}.fold>summary::-webkit-details-marker{display:none}
+.fold>summary h2{margin:0}.fold>summary::before{content:"";width:10px;height:10px;border-right:2.5px solid var(--pink);border-bottom:2.5px solid var(--pink);transform:rotate(-45deg);transition:transform .2s;flex:none}
+.fold[open]>summary::before{transform:rotate(45deg)}.fold[open]>summary .meta{display:none}.fold .notes{margin-top:16px}
+.io{margin-top:16px;padding:12px 14px;border:1.5px solid rgba(255,255,255,.25);border-radius:12px}.io .meta{color:inherit;opacity:.8}
+.io select{color:#0e2132;background:#fff}
+.iogrid{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;margin-top:8px}.iogrid>div{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.iogrid span{font-size:14px;max-width:16em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stage .pp{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:76px;height:76px;border-radius:50%;border:0;background:rgba(14,33,50,.72);color:#fff;display:grid;place-items:center;cursor:pointer;transition:opacity .25s;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+.stage .pp:focus-visible,.stage .pmini:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+.stage .i-pause{display:none}.stage.on .i-pause{display:inline}.stage.on .i-play{display:none}
+.stage.on .pp{opacity:0}.stage.on:hover .pp,.stage.on .pp:focus-visible,.stage.on.peek .pp{opacity:1}
+.stage .pbar{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;gap:8px;padding:22px 10px 8px;background:linear-gradient(transparent,rgba(0,0,0,.6));color:#fff;font:600 12px Inter}
+.stage .pbar[hidden]{display:none}.stage .pbar input{flex:1;min-width:0;accent-color:var(--pink);height:28px;margin:0}
+.stage .pmini{width:36px;height:36px;border:0;border-radius:50%;background:transparent;color:#fff;display:grid;place-items:center;cursor:pointer;flex:none}
+.stage video:not([hidden])~*,.stage video:not([hidden]){z-index:2}
+.idl{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.idl span{border:1.5px solid var(--line);border-radius:999px;padding:6px 12px;font-size:14px}.idl span i{font-style:normal;color:var(--pink);font-weight:600;margin-left:6px}
 </style>
 
 <section class="band hero"><div class="wrap">
@@ -115,13 +130,30 @@ html{-webkit-text-size-adjust:100%;touch-action:manipulation}
   </div>
   <div class="bar"><button class="btn pink" id="all" disabled>Polish all files</button><span class="meta" id="libnote"></span></div>
   <p class="mnote" id="offl" hidden><button class="btn ghost" id="offb">Get reels ready for offline use</button> <span id="offs">Downloads the speech and voice models once (about 140 MB), so reels can be made without internet.</span></p>
+  <div class="io"><b>Intro and outro</b> <span class="meta">optional, added to every polished MP3</span>
+    <div class="iogrid">
+      <div><label class="btn ghost" for="io-intro">Choose intro</label><input type="file" id="io-intro" accept="audio/*,.mp3,.wav,.m4a" hidden> <span id="io-intron">None</span> <button class="btn ghost x" id="io-introx" hidden aria-label="Remove intro">Remove</button></div>
+      <div><label class="btn ghost" for="io-outro">Choose outro</label><input type="file" id="io-outro" accept="audio/*,.mp3,.wav,.m4a" hidden> <span id="io-outron">None</span> <button class="btn ghost x" id="io-outrox" hidden aria-label="Remove outro">Remove</button></div>
+      <label class="row" style="margin:0;gap:8px">Blend into the voice <select id="io-bl" style="width:auto"><option value="0">No blend</option><option value="1">1 s</option><option value="2">2 s</option><option value="3">3 s</option></select></label>
+    </div>
+    <p class="meta" style="margin:6px 0 0">They are set to the same loudness as your polished voice and remembered on this device.</p>
+  </div>
 </div></section>
 <section class="band"><div class="wrap">
   <div id="desks"><p class="empty" id="empty">No files yet. Your files will appear here, each with its own before-and-after view.</p></div>
 </div></section>
 
+<section class="band"><div class="wrap">
+  <details class="fold" id="ideas"><summary><h2>Reel idea library</h2><span class="meta" id="idsum">Teach the app your themes from past transcripts</span></summary>
+  <p style="margin-top:14px;max-width:46em">Add transcripts of past episodes (.txt, .srt, .vtt or .json, as many as you like). Claude reads them once and keeps a short list of your recurring themes, the verses you use, lines you are known for, and the picture that suits each one. When it plans a reel it draws on this list, and the app learns your words for its pictures. The list stays on this device; save it as a file to share it with your team.</p>
+  <div class="bar"><label class="btn" for="idf">Add transcripts</label><input id="idf" type="file" multiple accept=".txt,.md,.srt,.vtt,.json,text/plain" hidden>
+  <button class="btn ghost" id="idx" hidden>Save library file</button><label class="btn ghost" for="idi">Load library file</label><input id="idi" type="file" accept=".json,application/json" hidden><button class="btn ghost" id="idc" hidden>Clear library</button></div>
+  <div class="prog" id="idp" hidden><i></i></div><div class="status" id="ids" aria-live="polite"></div>
+  <div class="idl" id="idlist"></div></details>
+</div></section>
+
 <section class="band" style="background:var(--panel)"><div class="wrap">
-  <h2>How the presets were chosen</h2>
+  <details class="fold"><summary><h2>How the presets were chosen</h2><span class="meta">Tap to show</span></summary>
   <div class="notes">
     <div>
       <p>The settings follow the published delivery standards that top podcasts are mixed to, and the way the leading Christian shows hosted by men are recorded: solo studio teaching, live preaching in church, and conversations.</p>
@@ -136,7 +168,7 @@ html{-webkit-text-size-adjust:100%;touch-action:manipulation}
       <p class="meta">The Home studio USB mic preset was tuned on a real CharisFolks recording made with a Blue Yeti. <span class="guess">Highlighted</span> values in the other presets are still starting guesses.</p>
     </div>
     <div class="scroll"><table class="stack"><thead><tr><th>Preset</th><th>Sounds like</th><th>Noise cut</th><th>Pause limit</th></tr></thead><tbody id="ptable"></tbody></table></div>
-  </div>
+  </div></details>
 </div></section>
 
 <script>
@@ -444,6 +476,107 @@ async function mp3Sink(sr, mem) {
     async end() { await put(enc.flush()); if (w) { await w.close(); return new Blob([await fh.getFile()], { type: 'audio/mpeg' }); } return new Blob(parts, { type: 'audio/mpeg' }); }
   };
 }
+/* ---------- intro and outro (optional, joined to every polished file) ---------- */
+const LS = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }, del(k) { try { localStorage.removeItem(k); } catch (e) {} } };
+const IO = { intro: null, outro: null, blend: +(LS.get('cf-io-blend') || 1), cache: new Map(), ver: 0 };
+async function ioDecode(file, sr) {
+  const ctx = new OfflineAudioContext(1, sr, sr), ab = await ctx.decodeAudioData(await file.arrayBuffer());
+  const n = ab.length, C = ab.numberOfChannels, x = new Float32Array(n);
+  for (let c = 0; c < C; c++) { const d = ab.getChannelData(c); for (let i = 0; i < n; i++) x[i] += d[i] / C; }
+  const L = E.loudnessOf([E.loudnessBlocks(x, sr)]);   // same loudness as the polished voice
+  if (L > -69) { const g = E.fromDb(E.TARGET_LUFS - L); for (let i = 0; i < n; i++) x[i] *= g; }
+  E.limit(x, sr, E.TARGET_TP - 1.2);
+  const fd = Math.min(n >> 1, Math.round(0.012 * sr)); for (let i = 0; i < fd; i++) { const k = i / fd; x[i] *= k; x[n - 1 - i] *= k; }
+  return x;
+}
+async function ioParts(sr) {
+  if (!IO.intro && !IO.outro) return null;
+  const key = sr + ':' + IO.ver;
+  if (!IO.cache.has(key)) IO.cache.set(key, (async () => ({ a: IO.intro ? await ioDecode(IO.intro, sr) : null, b: IO.outro ? await ioDecode(IO.outro, sr) : null }))());
+  const p = await IO.cache.get(key); return { ...p, ov: Math.round(IO.blend * sr) };
+}
+// streams intro + voice pieces + outro into sink(chunk); with a blend, the intro fades out under the first words and the outro fades in under the last
+function joiner(sink, io, sr) {
+  const a = io && io.a, b = io && io.b, oa = a ? Math.min(io.ov, a.length >> 1) : 0, ob = b ? Math.min(io.ov, b.length >> 1) : 0;
+  let started = false, ti = 0, hold = new Float32Array(0), total = 0;
+  const out = async y => { if (y.length) { total += y.length; await sink(y); } };
+  const fix = y => { E.limit(y, sr, E.TARGET_TP - 1.2); return y; };
+  return {
+    async push(y) {
+      if (!started) { started = true; if (a) await out(a.subarray(0, a.length - oa)); }
+      if (ti < oa) { y = Float32Array.from(y); const m = Math.min(oa - ti, y.length); for (let j = 0; j < m; j++) { const k = (ti + j) / oa; y[j] += a[a.length - oa + ti + j] * Math.cos(k * Math.PI / 2); } ti += m; fix(y.subarray(0, m)); }
+      if (!ob) return out(y);
+      const all = new Float32Array(hold.length + y.length); all.set(hold); all.set(y, hold.length);
+      const cut = Math.max(0, all.length - ob); hold = all.slice(cut); await out(all.subarray(0, cut));
+    },
+    async end() {
+      if (!started) await this.push(new Float32Array(0));
+      if (ti < oa) { const t = new Float32Array(oa - ti); for (let j = 0; j < t.length; j++) t[j] = a[a.length - oa + ti + j] * Math.cos((ti + j) / oa * Math.PI / 2); await out(t); }
+      if (b) {
+        const m = hold.length, tail = Float32Array.from(hold); for (let j = 0; j < m; j++) tail[j] += b[j] * Math.sin(j / Math.max(1, m) * Math.PI / 2);
+        await out(fix(tail)); await out(b.subarray(m));
+      } else await out(hold);
+      return total;
+    }
+  };
+}
+async function joinAll(y, io, sr) {
+  const parts = [], j = joiner(async c => parts.push(Float32Array.from(c)), io, sr), blk = sr * 20;
+  for (let i = 0; i < y.length; i += blk) await j.push(y.subarray(i, Math.min(y.length, i + blk)));
+  const n = await j.end(), z = new Float32Array(n); let o = 0; for (const p of parts) { z.set(p, o); o += p.length; } return z;
+}
+async function ioKeep(which, file) {   // remembered on this device for next time
+  try { const root = await opfsReady; if (!root) return; if (!file) { await root.removeEntry('keep-' + which).catch(() => {}); LS.del('cf-io-' + which); return; }
+    const fh = await root.getFileHandle('keep-' + which, { create: true }), w = await fh.createWritable(); await w.write(file); await w.close(); LS.set('cf-io-' + which, file.name); } catch (e) {}
+}
+async function ioRestore() {
+  try { const root = await opfsReady; if (!root) return;
+    for (const w of ['intro', 'outro']) { const name = LS.get('cf-io-' + w); if (!name) continue; const fh = await root.getFileHandle('keep-' + w).catch(() => null); if (!fh) continue; IO[w] = new File([await fh.getFile()], name); }
+    IO.ver++; ioShow(); } catch (e) {}
+}
+function ioShow() {
+  for (const w of ['intro', 'outro']) { $('#io-' + w + 'n').textContent = IO[w] ? IO[w].name : 'None'; $('#io-' + w + 'x').hidden = !IO[w]; }
+  $('#io-bl').value = String(IO.blend);
+  document.querySelectorAll('.iorow').forEach(r => r.hidden = !IO.intro && !IO.outro);
+}
+for (const w of ['intro', 'outro']) {
+  $('#io-' + w).addEventListener('change', e => { const file = e.target.files[0]; e.target.value = ''; if (!file) return; IO[w] = file; IO.ver++; ioShow(); ioKeep(w, file); for (const f of files) f.done = false; });
+  $('#io-' + w + 'x').addEventListener('click', () => { IO[w] = null; IO.ver++; ioShow(); ioKeep(w, null); });
+}
+$('#io-bl').addEventListener('change', e => { IO.blend = +e.target.value; LS.set('cf-io-blend', e.target.value); });
+ioRestore();
+
+/* ---------- reel idea library ---------- */
+let IDEAS = null; try { IDEAS = JSON.parse(LS.get('cf-ideas') || 'null'); } catch (e) { IDEAS = null; }
+function ideasShow() {
+  const n = IDEAS && IDEAS.items ? IDEAS.items.length : 0;
+  $('#idsum').textContent = n ? `${n} ideas from ${IDEAS.sources.length} transcript${IDEAS.sources.length === 1 ? '' : 's'}` : 'Teach the app your themes from past transcripts';
+  $('#idx').hidden = $('#idc').hidden = !n;
+  const L = $('#idlist'); L.innerHTML = '';
+  if (n) { const seen = new Set(); for (const it of IDEAS.items.slice().reverse()) { const k = it.theme.toLowerCase(); if (seen.has(k) || seen.size >= 24) continue; seen.add(k); const sp = document.createElement('span'); sp.textContent = it.theme; if (it.picture) { const i = document.createElement('i'); i.textContent = it.picture; sp.appendChild(i); } L.appendChild(sp); } }
+  if (n) Reel.addSceneWords(Reel.ideasWords(IDEAS));
+}
+function ideasSave() { const t = JSON.stringify(IDEAS); LS.set('cf-ideas', t); if (IDEAS && LS.get('cf-ideas') === null) $('#ids').textContent = 'This view could not keep the library for next time. Save it as a file and load it again later.'; }
+$('#idf').addEventListener('change', async e => {
+  const list = [...e.target.files]; e.target.value = ''; if (!list.length) return;
+  const st = $('#ids'), pr = $('#idp'), bar = pr.querySelector('i');
+  if (!sampler) { st.textContent = 'Building the library needs Claude. Open the Claude version of the app, add the transcripts there, then save the library file and load it here.'; return; }
+  const docs = []; for (const f of list) { try { docs.push({ name: f.name.replace(/\.[^.]+$/, ''), text: await f.text() }); } catch (err) {} }
+  pr.hidden = false; awake(true);
+  try {
+    IDEAS = await Reel.buildIdeas(sampler, docs, IDEAS, (d, n, name) => { bar.style.width = (n ? d / n * 100 : 100).toFixed(0) + '%'; st.textContent = name ? `Claude is reading ${name} (${d + 1} of ${n})…` : ''; });
+    ideasSave(); ideasShow(); st.textContent = `Done. The library now has ${IDEAS.items.length} ideas.`;
+  } catch (err) { console.error(err); st.textContent = 'Claude could not read the transcripts just now. Please try again.'; }
+  pr.hidden = true; awake(false);
+});
+$('#idx').addEventListener('click', async () => { try { const m = await saveFile('CharisFolks reel ideas.json', new Blob([JSON.stringify(IDEAS, null, 1)], { type: 'application/json' })); if (m) $('#ids').textContent = m; } catch (e) { $('#ids').textContent = e?.code === 'unavailable' ? NOSAVE : 'Could not save the file.'; } });
+$('#idi').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { const j = JSON.parse(await f.text()); if (!Array.isArray(j.items)) throw 0; const cur = IDEAS && IDEAS.items ? IDEAS : { items: [], sources: [] }; cur.items = [...cur.items, ...j.items.filter(i => i && i.theme).map(i => ({ theme: String(i.theme), verses: (i.verses || []).map(String), phrase: String(i.phrase || ''), picture: Reel.SCENES.includes(i.picture) ? i.picture : '', words: (i.words || []).map(String), from: String(i.from || '') }))].slice(-600); cur.sources = [...new Set([...(cur.sources || []), ...(j.sources || [])])]; IDEAS = cur; ideasSave(); ideasShow(); $('#ids').textContent = `Loaded. The library has ${IDEAS.items.length} ideas.`; }
+  catch (err) { $('#ids').textContent = 'That file is not a reel idea library.'; }
+});
+$('#idc').addEventListener('click', () => { IDEAS = null; LS.del('cf-ideas'); ideasShow(); $('#ids').textContent = 'Library cleared.'; });
+ideasShow();
 async function loadLong(f, info, dur) {
   const bar = f.el.querySelector('.prog i'), meta = f.el.querySelector('.meta'), sr = MOBILE ? 32000 : info.kind === 'wav' && (info.sr === 44100 || info.sr === 48000) ? info.sr : 44100;
   // the file needs room for itself, the polished copy and the MP3 (about 2.3x its 16-bit size at the peak)
@@ -495,7 +628,7 @@ async function polishLong(f, opts, report) {
     const ps = await Store.make(sr, r.y.length, f.mem); await ps.append(r.y); await ps.done(); parts.push({ ps, n: r.y.length, sc });
   }
   const w = parts.reduce((s, p) => s + p.n, 0);
-  const g = E.fromDb(E.TARGET_LUFS - E.loudnessOf(blocks)), enc = await mp3Sink(sr, f.mem), out = await Store.make(sr, w, f.mem), after = []; let tpMax = -99;
+  const g = E.fromDb(E.TARGET_LUFS - E.loudnessOf(blocks)), enc0 = await mp3Sink(sr, f.mem), jn = enc0 && joiner(c => enc0.push(c), opts.io, sr), enc = enc0 && { push: c => jn.push(c), end: async () => { await jn.end(); return enc0.end(); } }, out = await Store.make(sr, w, f.mem), after = []; let tpMax = -99;
   for (let i = 0; i < P; i++) {
     const { ps, n, sc } = parts[i], x = await ps.read(0, n), k = g / sc; await ps.drop(); for (let j = 0; j < n; j++) x[j] *= k;
     let ceil = E.TARGET_TP - 1.0, y = null, tp = 0;
@@ -505,7 +638,8 @@ async function polishLong(f, opts, report) {
     report(enc ? 'Setting podcast loudness and making the MP3' : 'Setting podcast loudness', 0.8 + 0.2 * (i + 1) / P); await tick();
   }
   await out.done();
-  return { y: out, mp3: enc ? await enc.end() : null, stats: { before: { lufs: f.a.lufs, dur: d.length / sr }, after: { lufs: E.loudnessOf(after), tp: tpMax, dur: out.length / sr }, pausesCut, secondsCut } };
+  const io = opts.io, extra = io ? ((io.a ? io.a.length - Math.min(io.ov, io.a.length >> 1) : 0) + (io.b ? io.b.length - Math.min(io.ov, io.b.length >> 1) : 0)) / sr : 0;
+  return { y: out, mp3: enc ? await enc.end() : null, stats: { before: { lufs: f.a.lufs, dur: d.length / sr }, after: { lufs: E.loudnessOf(after), tp: tpMax, dur: out.length / sr }, pausesCut, secondsCut, full: io ? out.length / sr + extra : 0 } };
 }
 
 if (location.hostname === 'localhost') window.__cf = { probe, Store, readMp3, readM4a, readWav, decodeMono, opfsReady };
@@ -574,6 +708,7 @@ function render(f) {
       <label class="row"><input type="checkbox" id="${f.id}-e" checked> Enhance voice (EQ, compression, de-ess)</label>
       <label class="row"><input type="checkbox" id="${f.id}-t" checked> Shorten pauses longer than <b id="${f.id}-mv">${s.maxPause.toFixed(1)} s</b></label>
       <input type="range" id="${f.id}-m" min="0.5" max="4" step="0.1" value="${s.maxPause}" aria-label="Longest pause to keep, in seconds">
+      <label class="row iorow"${IO.intro || IO.outro ? '' : ' hidden'}><input type="checkbox" id="${f.id}-io" checked> Add my intro and outro</label>
       <div class="bar" style="margin-top:12px"><button class="btn pink" id="${f.id}-go">Polish this file</button><button class="btn ghost" id="${f.id}-sv" hidden>Save MP3</button></div>
       <div class="prog" hidden><i></i></div><div class="status" aria-live="polite"></div>
     </div>
@@ -639,6 +774,7 @@ async function polish(f) {
   const s = settingsFor(f); awake(true);
   try {
     const o = { settings: s, denoise: q('-n').checked, enhance: q('-e').checked, trim: q('-t').checked, maxPause: +q('-m').value };
+    if (q('-io') && q('-io').checked && (IO.intro || IO.outro)) { st.textContent = 'Getting the intro and outro ready…'; try { o.io = await ioParts(f.sr); } catch (e) { console.error(e); st.textContent = 'The intro or outro file could not be opened, so it was left out.'; await tick(); } }
     let r;
     if (f.long) {
       if (f.y && f.y.drop) f.y.drop(); f.y = null; f.env = null;
@@ -648,15 +784,16 @@ async function polish(f) {
       r = await E.process(f.x, f.sr, o, (msg, p) => { bar.style.width = (p * 85).toFixed(1) + '%'; st.textContent = msg + '…'; });
       f.y = r.y; f.pz = pauses(f); f.env = null; draw(f);
       st.textContent = 'Making the MP3…';
-      f.mp3 = await encodeMp3(r.y, f.sr, p => { bar.style.width = (85 + p * 15).toFixed(1) + '%'; });
+      const full = o.io ? await joinAll(r.y, o.io, f.sr) : r.y; if (o.io) r.stats.full = full.length / f.sr; f.full = o.io ? full : null;
+      f.mp3 = await encodeMp3(full, f.sr, p => { bar.style.width = (85 + p * 15).toFixed(1) + '%'; });
     }
     bar.style.width = '100%';
     const S = r.stats;
-    st.innerHTML = `Done. ${fmt(S.before.dur)} → <b>${fmt(S.after.dur)}</b>${S.pausesCut ? ` (${S.pausesCut} long pauses shortened, ${fmt(S.secondsCut)} saved)` : ''}. Loudness ${S.after.lufs.toFixed(1)} LUFS, peak ${S.after.tp.toFixed(1)} dBTP.`;
+    st.innerHTML = `Done. ${fmt(S.before.dur)} → <b>${fmt(S.after.dur)}</b>${S.pausesCut ? ` (${S.pausesCut} long pauses shortened, ${fmt(S.secondsCut)} saved)` : ''}. Loudness ${S.after.lufs.toFixed(1)} LUFS, peak ${S.after.tp.toFixed(1)} dBTP.${S.full ? ` With intro and outro: <b>${fmt(S.full)}</b>.` : ''}`;
     const [a1, a2] = f.el.querySelectorAll('audio'); f.el.querySelector('.players').hidden = false;
     if (!a1.src) a1.src = URL.createObjectURL(f.file);
     if (a2.src) URL.revokeObjectURL(a2.src);
-    a2.src = URL.createObjectURL(f.mp3 || (f.long ? new Blob([]) : wavBlob(r.y, f.sr)));
+    a2.src = URL.createObjectURL(f.mp3 || (f.long ? new Blob([]) : wavBlob(f.full || r.y, f.sr)));
     if (f.mp3) q('-sv').hidden = false;
     else st.innerHTML += ' <span class="err">The MP3 maker did not load, so the file cannot be saved. Check your internet connection and reload the page.</span>';
     f.done = true;
@@ -700,7 +837,10 @@ function reelPanel(f) {
   <div class="prog" hidden><i></i></div><div class="status" aria-live="polite"></div>
   <div class="hls"></div>
   <div class="editor" hidden>
-    <div><div class="stage"><canvas width="1080" height="1920"></canvas><video playsinline controls hidden></video></div></div>
+    <div><div class="stage"><canvas width="1080" height="1920"></canvas>
+      <button class="pp" id="${id}-rpp" aria-label="Play preview"><svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><path class="i-play" d="M8 5.5v13l11-6.5z" fill="currentColor"/><g class="i-pause" fill="currentColor"><rect x="6.5" y="5" width="4" height="14" rx="1"/><rect x="13.5" y="5" width="4" height="14" rx="1"/></g></svg></button>
+      <div class="pbar" hidden><button class="pmini" id="${id}-rpm" aria-label="Pause"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path class="i-play" d="M8 5.5v13l11-6.5z" fill="currentColor"/><g class="i-pause" fill="currentColor"><rect x="6.5" y="5" width="4" height="14" rx="1"/><rect x="13.5" y="5" width="4" height="14" rx="1"/></g></svg></button><input type="range" id="${id}-rsk" min="0" max="1" step="0.01" value="0" aria-label="Position in the preview"><span id="${id}-rtt">0:00</span></div>
+      <video playsinline controls hidden></video></div></div>
     <div class="ctl">
       <div class="two"><div><label for="${id}-rsty">Style</label><select id="${id}-rsty"><option value="motion" selected>Motion (cards, tags, big words)</option><option value="classic">Classic (captions and icon)</option></select></div>
       <div><label for="${id}-rser">Series or course title</label><input type="text" id="${id}-rser" maxlength="48" placeholder="For example: Closer to God"></div></div>
@@ -724,7 +864,7 @@ function reelPanel(f) {
       <div><label for="${id}-rcap">Captions (fix any misheard words here)</label><textarea id="${id}-rcap"></textarea>
       <div class="bar" style="margin:6px 0 0"><button class="btn ghost" id="${id}-rfx">Fix spelling with Claude</button><span class="meta fxs" aria-live="polite"></span></div></div>
       <div class="scn"><label for="${id}-rscn">Scenes (Motion style): seconds | kind | text</label><textarea id="${id}-rscn" style="min-height:150px;font-family:ui-monospace,monospace;font-size:14px"></textarea>
-      <p class="meta" style="margin:4px 0 0">Kinds: card | LABEL | idea · tags | icon | WORD, WORD · number | 3 | what · tiles | 5 a; 10 b; 15 c · compare | 100 a; 500 b | verdict · verse | JOHN 15:5 | words · big | WORD</p></div>
+      <p class="meta" style="margin:4px 0 0">Kinds: scene | picture | caption · card | LABEL | idea · tags | icon | WORD, WORD · number | 3 | what · tiles | 5 a; 10 b; 15 c · compare | 100 a; 500 b | verdict · verse | JOHN 15:5 | words · big | WORD. Pictures: ${Reel.SCENES.join(', ')}</p></div>
       <div class="bar" style="margin:0"><button class="btn ghost" id="${id}-rpv">Play preview</button><button class="btn pink" id="${id}-rmk">Create video</button><button class="btn ghost" id="${id}-rvs" hidden>Save video</button></div>
       <div class="status" id="${id}-rstat" aria-live="polite"></div>
     </div>
@@ -744,7 +884,7 @@ function reelPanel(f) {
     let res = null;
     if (sampler) {
       setP(fixed ? 'Claude is planning the scenes for your times' : 'Claude is listening through the transcript for the best moments', 0.97);
-      try { res = await Reel.claudeHighlights(sampler, T, kindOf(), +q('-rlen').value, f.people.map(p => p.name).filter(Boolean), { fixed, glossary: gloss() }); } catch (e) { res = null; }
+      try { res = await Reel.claudeHighlights(sampler, T, kindOf(), +q('-rlen').value, f.people.map(p => p.name).filter(Boolean), { fixed, glossary: gloss(), ideas: Reel.ideasText(IDEAS, (T.segs || []).map(x => x.text).join(' ')) }); } catch (e) { res = null; }
     }
     if (res && res.highlights.length) { f.T.words = Reel.applyGlossary(Reel.applyFixes(T.words, res.fixes), gloss()); f.icons = res.icons; f.hl = res.highlights; f.by = fixed ? 'Claude planned the scenes for your times.' : 'Claude picked these moments.'; }
     else if (fixed) { f.icons = []; f.hl = fixed.map(([s, e]) => ({ start: s, end: e, hook: '', why: 'Your times' })); f.by = 'Using your times.'; }
@@ -844,7 +984,7 @@ function reelPanel(f) {
     });
   }
   const cv = R.querySelector('canvas'), vid = R.querySelector('video'); let stopper = null;
-  async function refresh(t) { if (!f.T) return; if (t === undefined) t = q('-rsty').value === 'motion' ? 5 : 1.2; await Reel.ready(q('-rth').value); vid.hidden = true; Reel.frame(cv.getContext('2d'), state(), t); }
+  async function refresh(t) { killPrev(); if (!f.T) return; if (t === undefined) t = q('-rsty').value === 'motion' ? 5 : 1.2; await Reel.ready(q('-rth').value); vid.hidden = true; Reel.frame(cv.getContext('2d'), state(), t); }
   ['-rth', '-rmatch'].forEach(k => q(k).addEventListener('change', () => refresh()));
   ['-rst', '-ren'].forEach(k => q(k).addEventListener('change', () => { q('-rcap').value = clipWords().map(w => w.w).join(' '); f.capDirty = false; fillScenes(); renderTurns(); refresh(); }));
   q('-rscn').addEventListener('change', () => refresh()); q('-rser').addEventListener('input', () => refresh());
@@ -893,14 +1033,29 @@ function reelPanel(f) {
     const file = e.target.files[0]; if (!file) return; const im = new Image();
     im.onload = () => { f.art = im; f.artPal = Reel.palette(im); q('-rmatch').checked = true; refresh(); }; im.src = URL.createObjectURL(file);
   });
-  q('-rpv').addEventListener('click', async () => {
-    if (stopper) { stopper(); stopper = null; q('-rpv').textContent = 'Play preview'; return; }
-    await Reel.ready(q('-rth').value); await ensureMusic(); await ensureClip(); vid.hidden = true; q('-rpv').textContent = 'Stop';
-    try { stopper = await Reel.play(state(), cv, () => { stopper = null; q('-rpv').textContent = 'Play preview'; }); }
-    catch (e) { q('-rpv').textContent = 'Play preview'; q('-rstat').textContent = e.message; }
-  });
+  function killPrev() {   // any edit to the reel ends the preview, so the next play uses the new settings
+    if (stopper) stopper.stop(); stopper = null; const sg = R.querySelector('.stage'); if (!sg) return;
+    sg.classList.remove('on'); sg.querySelector('.pbar').hidden = true; const b = R.querySelector('#' + id + '-rpv'); if (b) b.textContent = 'Play preview';
+  }
+  const stage = R.querySelector('.stage'), pbar = stage.querySelector('.pbar'), sk = q('-rsk'); let skDrag = false;
+  const syncUi = () => { const on = !!(stopper && stopper.playing); stage.classList.toggle('on', on); q('-rpv').textContent = on ? 'Pause preview' : stopper ? 'Resume preview' : 'Play preview'; q('-rpp').setAttribute('aria-label', on ? 'Pause preview' : 'Play preview'); q('-rpm').setAttribute('aria-label', on ? 'Pause' : 'Play'); };
+  const onTick = (t, total) => { if (!skDrag) { sk.max = total.toFixed(2); sk.value = t.toFixed(2); } q('-rtt').textContent = Reel.fmt(t) + ' / ' + Reel.fmt(total); syncUi(); };
+  const endPrev = killPrev;
+  async function togglePreview() {
+    if (stopper) { await stopper.toggle(); syncUi(); return; }
+    q('-rpv').disabled = true;
+    try {
+      await Reel.ready(q('-rth').value); await ensureMusic(); await ensureClip(); vid.hidden = true;
+      stopper = await Reel.play(state(), cv, () => syncUi(), onTick); pbar.hidden = false; syncUi();
+    } catch (e) { endPrev(); q('-rstat').textContent = e.message; }
+    q('-rpv').disabled = false;
+  }
+  q('-rpv').addEventListener('click', togglePreview); q('-rpp').addEventListener('click', togglePreview); q('-rpm').addEventListener('click', togglePreview);
+  cv.addEventListener('click', () => { if (stopper) togglePreview(); else { stage.classList.add('peek'); setTimeout(() => stage.classList.remove('peek'), 1500); } });
+  sk.addEventListener('input', () => { skDrag = true; if (stopper) { stopper.seek(+sk.value); } });
+  sk.addEventListener('change', () => { skDrag = false; });
   q('-rmk').addEventListener('click', async () => {
-    const rs = q('-rstat'); if (stopper) { stopper(); stopper = null; }
+    const rs = q('-rstat'); endPrev();
     q('-rmk').disabled = true; q('-rvs').hidden = true; vid.hidden = true;
     try {
       await Reel.ready(q('-rth').value); await ensureMusic(); await ensureClip(); const S = state();
