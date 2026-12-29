@@ -1932,5 +1932,7 @@ ${j.text}`;
     }
     return toWords(segs);
   }
-  return { transcriptLines, claudePunctuate, captionCues, transcriptText, toSRT, toVTT, STARTER_IDEAS, SCENES, addSceneWords, buildIdeas, ideasText, ideasWords, plainTranscript, audioCtx, runningCtx, parseGlossary, applyGlossary, claudeSpell, parseTimes, autoBeats, beatsToText, textToBeats, hostPhoto, voices, voiceAt, BEDS, makeBed, decodeTrack, cropPhoto, lenRange, fromSegs, fromSubtitles, transcribe, heuristicHighlights, claudeHighlights, applyFixes, retime, iconsFor, THEMES, CTA, ICONS, ready, palette, build, frame, play, record, fmt, END, W, H };
+  // drawing and wording helpers shared with the full-length lesson video (video.js)
+  const kit = { SC, MOTION, WORD2ICON, WORD2SCENE, STOP, FILLER, PROPER, SERIF, MONO, clamp, calm, col, glow, rr, wrap, fitFont, img, iconImg, visual, spotify, shadowed, titleFor, bare: W_ };
+  return { kit, transcriptLines, claudePunctuate, captionCues, transcriptText, toSRT, toVTT, STARTER_IDEAS, SCENES, addSceneWords, buildIdeas, ideasText, ideasWords, plainTranscript, audioCtx, runningCtx, parseGlossary, applyGlossary, claudeSpell, parseTimes, autoBeats, beatsToText, textToBeats, hostPhoto, voices, voiceAt, BEDS, makeBed, decodeTrack, cropPhoto, lenRange, fromSegs, fromSubtitles, transcribe, heuristicHighlights, claudeHighlights, applyFixes, retime, iconsFor, THEMES, CTA, ICONS, ready, palette, build, frame, play, record, fmt, END, W, H };
 })();

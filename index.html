@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <meta charset="utf-8">
 <title>CharisFolks Podcast Polish</title>
-<meta name="claude:search" content="A podcast audio cleanup tool and highlight reel maker. Choose a recording on a phone, tablet or computer; it removes background noise, shortens long pauses, sets podcast loudness and saves an MP3, then turns the best moments into vertical captioned video reels. Works like a simple mastering desk with before and after waveforms.">
+<meta name="claude:search" content="A podcast audio cleanup tool and highlight reel maker. Choose a recording on a phone, tablet or computer; it removes background noise, shortens long pauses, sets podcast loudness and saves an MP3, then turns the best moments into vertical captioned video reels, or the whole recording into an illustrated video that shows Bible passages as they are read. Works like a simple mastering desk with before and after waveforms.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0E2132">
 <link rel="manifest" href="manifest.webmanifest">
@@ -23,7 +23,7 @@
    LAYOUT title and drop zone across the top, file desks stacked full width; phone: everything in one column */
 :root{color-scheme:light dark;--navy:#0E2132;--cream:#FDEEE9;--bg:light-dark(#FDF6F2,#0E2132);--panel:light-dark(#ffffff,#16304A);--ink:light-dark(#0E2132,#FDEEE9);--soft:light-dark(#4E5D6C,#AAB7C4);--line:light-dark(#F1D9CE,#26445F);--pink:#F06023;--wave:light-dark(#0E2132,#FDEEE9);--ghost:light-dark(#EDBFA8,#3C5A78)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;margin:0}
 .band{padding-block:clamp(24px,4vw,52px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
 .wrap{max-width:1240px;margin:0 auto}
@@ -118,6 +118,13 @@ html{-webkit-text-size-adjust:100%;touch-action:manipulation}
 .stage .pbar[hidden]{display:none}.stage .pbar input{flex:1;min-width:0;accent-color:var(--pink);height:28px;margin:0}
 .stage .pmini{width:36px;height:36px;border:0;border-radius:50%;background:transparent;color:#fff;display:grid;place-items:center;cursor:pointer;flex:none}
 .stage video:not([hidden])~*,.stage video:not([hidden]){z-index:2}
+.vid{margin-top:22px;border-top:1px solid var(--line);padding-top:14px}.vid h3 small{font:500 14px Inter;color:var(--soft);margin-left:8px}.vid h4{font:700 17px Montserrat;margin:20px 0 4px}
+.vform{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16em),1fr));gap:10px 14px;margin-top:14px}.vform label{font-size:13px;color:var(--soft)}
+.vid input[type=text],.vid textarea{font:16px Inter;padding:9px 10px;border-radius:8px;border:1.5px solid var(--ink);background:var(--panel);color:var(--ink);width:100%}.vid textarea{min-height:80px;font-size:15px}.vid textarea[id]{min-height:260px;font:14px/1.5 ui-monospace,monospace}
+.vstage{margin-top:14px;border-radius:14px;overflow:hidden;background:#0E2132;aspect-ratio:16/9}.vstage.tall{aspect-ratio:9/16;max-width:320px;margin-inline:auto}.vstage canvas{width:100%;height:100%;display:block;cursor:pointer}
+.vbar{display:flex;gap:12px;align-items:center;margin-top:10px}.vbar input{flex:1}.vbar span{font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.vp{display:grid;grid-template-columns:auto auto minmax(0,14em) auto minmax(0,1fr);gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.vp .btn{padding:8px 12px}.vp details[open]{grid-column:1/-1}.vp summary{font-size:14px;cursor:pointer;min-height:32px;display:flex;align-items:center}
+@media(max-width:600px){.vp{grid-template-columns:auto auto minmax(0,1fr)}.vp .meta{grid-column:2/3}.vp details{grid-column:3/-1}}
 .idl{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.idl span{border:1.5px solid var(--line);border-radius:999px;padding:6px 12px;font-size:14px}.idl span i{font-style:normal;color:var(--pink);font-weight:600;margin-left:6px}
 </style>
 
@@ -135,7 +142,7 @@ html{-webkit-text-size-adjust:100%;touch-action:manipulation}
     </label>
   </div>
   <div class="bar"><button class="btn pink" id="all" disabled>Polish all files</button><span class="meta" id="libnote"></span></div>
-  <p class="mnote" id="offl" hidden><button class="btn ghost" id="offb">Get reels ready for offline use</button> <span id="offs">Downloads the speech and voice models once (about 140 MB), so reels can be made without internet.</span></p>
+  <p class="mnote" id="offl" hidden><button class="btn ghost" id="offb">Get reels and videos ready for offline use</button> <span id="offs">Downloads the speech and voice models once and the Bible text once (about 150 MB), so reels and videos can be made without internet.</span></p>
   <div class="io"><b>Intro and outro</b> <span class="meta">optional, added to every polished MP3</span>
     <div class="iogrid">
       <div><label class="btn ghost" for="io-intro">Choose intro</label><input type="file" id="io-intro" accept="audio/*,.mp3,.wav,.m4a" hidden> <span id="io-intron">None</span> <button class="btn ghost x" id="io-introx" hidden aria-label="Remove intro">Remove</button></div>
@@ -2615,7 +2622,573 @@ ${j.text}`;
     }
     return toWords(segs);
   }
-  return { transcriptLines, claudePunctuate, captionCues, transcriptText, toSRT, toVTT, STARTER_IDEAS, SCENES, addSceneWords, buildIdeas, ideasText, ideasWords, plainTranscript, audioCtx, runningCtx, parseGlossary, applyGlossary, claudeSpell, parseTimes, autoBeats, beatsToText, textToBeats, hostPhoto, voices, voiceAt, BEDS, makeBed, decodeTrack, cropPhoto, lenRange, fromSegs, fromSubtitles, transcribe, heuristicHighlights, claudeHighlights, applyFixes, retime, iconsFor, THEMES, CTA, ICONS, ready, palette, build, frame, play, record, fmt, END, W, H };
+  // drawing and wording helpers shared with the full-length lesson video (video.js)
+  const kit = { SC, MOTION, WORD2ICON, WORD2SCENE, STOP, FILLER, PROPER, SERIF, MONO, clamp, calm, col, glow, rr, wrap, fitFont, img, iconImg, visual, spotify, shadowed, titleFor, bare: W_ };
+  return { kit, transcriptLines, claudePunctuate, captionCues, transcriptText, toSRT, toVTT, STARTER_IDEAS, SCENES, addSceneWords, buildIdeas, ideasText, ideasWords, plainTranscript, audioCtx, runningCtx, parseGlossary, applyGlossary, claudeSpell, parseTimes, autoBeats, beatsToText, textToBeats, hostPhoto, voices, voiceAt, BEDS, makeBed, decodeTrack, cropPhoto, lenRange, fromSegs, fromSubtitles, transcribe, heuristicHighlights, claudeHighlights, applyFixes, retime, iconsFor, THEMES, CTA, ICONS, ready, palette, build, frame, play, record, fmt, END, W, H };
+})();
+
+</script>
+<script>
+/* CharisFolks Podcast Polish - Bible passages in a talk: finds the references a speaker names ("First Corinthians chapter three,
+   verses one to three"), the verses read aloud and the verses quoted without a reference, and times every word of them.
+   The verse text always comes from bible/kjv.json and bible/bsb.json (both public domain), never from speech recognition or Claude. */
+const Bible = (() => {
+  const VERS = { kjv: { short: 'KJV', name: 'King James Version' }, bsb: { short: 'BSB', name: 'Berean Standard Bible' } };
+  const BOOKS = ['Genesis', 'Exodus', 'Leviticus', 'Numbers', 'Deuteronomy', 'Joshua', 'Judges', 'Ruth', '1 Samuel', '2 Samuel', '1 Kings', '2 Kings', '1 Chronicles', '2 Chronicles', 'Ezra', 'Nehemiah', 'Esther', 'Job', 'Psalm', 'Proverbs', 'Ecclesiastes', 'Song of Solomon', 'Isaiah', 'Jeremiah', 'Lamentations', 'Ezekiel', 'Daniel', 'Hosea', 'Joel', 'Amos', 'Obadiah', 'Jonah', 'Micah', 'Nahum', 'Habakkuk', 'Zephaniah', 'Haggai', 'Zechariah', 'Malachi', 'Matthew', 'Mark', 'Luke', 'John', 'Acts', 'Romans', '1 Corinthians', '2 Corinthians', 'Galatians', 'Ephesians', 'Philippians', 'Colossians', '1 Thessalonians', '2 Thessalonians', '1 Timothy', '2 Timothy', 'Titus', 'Philemon', 'Hebrews', 'James', '1 Peter', '2 Peter', '1 John', '2 John', '3 John', 'Jude', 'Revelation'];
+  // other ways a book is said, or misheard by the speech model
+  const ALIAS = { PSALMS: 18, PSAM: 18, PSALMIST: -1, PROVERB: 19, 'SONG OF SONGS': 21, 'SONGS OF SOLOMON': 21, EZEKIAL: 25, HABAKUK: 34, HABBAKUK: 34, MATHEW: 39, MATTHEWS: 39, ROMAN: 44, EPHESIAN: 48, PHILIPPIAN: 49, PHILIPIANS: 49, PHILLIPIANS: 49, PHILLIPPIANS: 49, COLOSSIAN: 50, COLLOSSIANS: 50, HEBREW: 57, REVELATIONS: 65, GALATIAN: 47, 'ACTS OF THE APOSTLES': 43 };
+  const NUMBERED = { SAMUEL: [8, 9], KINGS: [10, 11], CHRONICLES: [12, 13], CORINTHIANS: [45, 46], CORINTHIAN: [45, 46], THESSALONIANS: [51, 52], THESSALONIAN: [51, 52], TIMOTHY: [53, 54], PETER: [59, 60], JOHN: [61, 62, 63] };
+  const PRE = { FIRST: 1, ONE: 1, '1': 1, '1ST': 1, I: 1, SECOND: 2, TWO: 2, '2': 2, '2ND': 2, II: 2, THIRD: 3, THREE: 3, '3': 3, '3RD': 3, III: 3 };
+  const RISKY = new Set([3, 6, 7, 10, 11, 17, 40, 43, 58, 59, 60]);   // also everyday words or people: need "chapter" or a verse as well
+  const ONE_CH = new Set([30, 56, 62, 63, 64]);
+  const UNIT = { ONE: 1, TWO: 2, THREE: 3, FOUR: 4, FIVE: 5, SIX: 6, SEVEN: 7, EIGHT: 8, NINE: 9 }, TEEN = { TEN: 10, ELEVEN: 11, TWELVE: 12, THIRTEEN: 13, FOURTEEN: 14, FIFTEEN: 15, SIXTEEN: 16, SEVENTEEN: 17, EIGHTEEN: 18, NINETEEN: 19 }, TENS = { TWENTY: 20, THIRTY: 30, FORTY: 40, FIFTY: 50, SIXTY: 60, SEVENTY: 70, EIGHTY: 80, NINETY: 90 };
+  const ORD = { FIRST: 1, SECOND: 2, THIRD: 3, FOURTH: 4, FIFTH: 5, SIXTH: 6, SEVENTH: 7, EIGHTH: 8, NINTH: 9, TENTH: 10, ELEVENTH: 11, TWELFTH: 12 };
+  const FILL = new Set(['UM', 'UH', 'ERM', 'HMM', 'MM', 'AH']);
+  const norm = w => String(w).toUpperCase().replace(/[’‘]/g, "'").replace(/[^A-Z0-9':-]/g, '');
+  const bare = w => norm(w).replace(/[^A-Z0-9]/g, '');
+  const NAMES = new Map(); BOOKS.forEach((n, i) => { if (!/^\d/.test(n)) NAMES.set(n.toUpperCase(), i); }); for (const [k, v] of Object.entries(ALIAS)) NAMES.set(k, v);
+
+  /* ---- the text ---- */
+  const T = {}; let loading = null;
+  function load(base) {
+    return loading ||= Promise.all(Object.keys(VERS).map(async v => { const r = await fetch(base + 'bible/' + v + '.json'); if (!r.ok) throw new Error('bible ' + r.status); T[v] = await r.json(); })).then(() => { index(); }).catch(e => { loading = null; throw e; });
+  }
+  function use(data) { Object.assign(T, data); index(); loading = Promise.resolve(); }   // for tests
+  const ready = () => !!IX.kjv;
+  const nCh = b => T.kjv[b].length, nV = (b, c) => (T.kjv[b][c - 1] || []).length;
+  const text = (v, b, c, n) => (T[v][b][c - 1] || [])[n - 1] || (v === 'bsb' ? '' : '');
+  const refName = r => BOOKS[r.b] + ' ' + (ONE_CH.has(r.b) && r.v1 ? '' : r.c) + (r.v1 ? (ONE_CH.has(r.b) ? '' : ':') + r.v1 + (r.v2 > r.v1 ? '–' + r.v2 : '') : '');
+
+  /* ---- spoken references ---- */
+  // one number starting at word i: { v, n } or null. "THREE SIXTEEN" is two numbers, "TWENTY THREE" is one.
+  function num(w, i) {
+    const a = w[i]; if (a === undefined) return null;
+    if (/^\d+$/.test(a)) return { v: +a, n: 1 };
+    let hund = 0, n = 0;
+    if ((UNIT[a] || a === 'A') && w[i + 1] === 'HUNDRED') { hund = (UNIT[a] || 1) * 100; n = 2; if (w[i + n] === 'AND' && (UNIT[w[i + n + 1]] || TEEN[w[i + n + 1]] || TENS[w[i + n + 1]])) n++; }
+    const b = w[i + n];
+    if (TENS[b]) { const u = UNIT[w[i + n + 1]]; return { v: hund + TENS[b] + (u || 0), n: n + (u ? 2 : 1) }; }
+    if (TEEN[b] || UNIT[b]) return { v: hund + (TEEN[b] || UNIT[b]), n: n + 1 };
+    return n ? { v: hund, n } : null;
+  }
+  function bookAt(w, i) {
+    // "FIRST CORINTHIANS", "1 PETER", and "FIRST LETTER TO THE CORINTHIANS"
+    if (PRE[w[i]]) {
+      let j = i + 1; if (/^(BOOK|LETTER|EPISTLE)$/.test(w[j])) { j++; if (/^(OF|TO)$/.test(w[j])) j++; if (w[j] === 'THE') j++; }
+      const N = NUMBERED[w[j]]; if (N && N[PRE[w[i]] - 1] !== undefined) return { b: N[PRE[w[i]] - 1], n: j - i + 1 };
+    }
+    for (let n = 4; n >= 1; n--) { const k = w.slice(i, i + n).join(' '); if (NAMES.has(k) && NAMES.get(k) >= 0) return { b: NAMES.get(k), n }; }
+    const N = NUMBERED[w[i]]; if (N && w[i] !== 'JOHN' && w[i] !== 'PETER') return { b: N[0], n: 1, vague: true };   // "Corinthians chapter 3": the first one, unless the context says otherwise
+    return null;
+  }
+  // verses after a chapter: "VERSE ONE THROUGH THREE", "VERSES 1 TO 3", "FROM VERSE FIVE", "SIXTEEN"
+  function versesAt(w, i, b, c, direct) {
+    let j = i; const lim = i + 5;
+    while (j < lim && /^(AND|FROM|STARTING|READING|THE|IN|AT|LET'S|READ|BEGINNING|WITH|COLON|:)$/.test(w[j] || '')) j++;
+    const said = /^VERSES?$|^VS$/.test(w[j] || ''); if (said) { j++; while (/^(NUMBER|FROM)$/.test(w[j] || '')) j++; } else { if (!direct) return null; j = w[i] === 'COLON' ? i + 1 : i; }
+    const a = num(w, j); if (!a || a.v < 1 || a.v > nV(b, c)) return null;
+    j += a.n; let v2 = a.v;
+    let k = j; if (/^(DOWN|ALL|WAY)$/.test(w[k] || '')) k++;
+    if (/^(TO|THROUGH|THRU|TILL|UNTIL|UP|-)$/.test(w[k] || '')) { k++; while (/^(TO|VERSES?)$/.test(w[k] || '')) k++; const z = num(w, k); if (z && z.v > a.v && z.v <= nV(b, c)) { v2 = z.v; j = k + z.n; } else if (w[k] === 'THE' && w[k + 1] === 'END') { v2 = nV(b, c); j = k + 2; } }
+    else if (w[k] === 'AND') { k++; if (/^VERSES?$/.test(w[k] || '')) k++; const z = num(w, k); if (z && z.v === a.v + 1 && z.v <= nV(b, c)) { v2 = z.v; j = k + z.n; } }
+    return { v1: a.v, v2, n: j - i, said };
+  }
+  // book names the speech model misspelled ("CORINDIANS", "EFESIANS"), when a chapter or number follows: put right in the words themselves
+  function dist(a, b) { let p = Array.from({ length: b.length + 1 }, (_, j) => j); for (let i = 1; i <= a.length; i++) { const q = [i]; for (let j = 1; j <= b.length; j++) q[j] = Math.min(p[j] + 1, q[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = q; } return p[b.length]; }
+  const LONG = [...new Set(BOOKS.map(n => n.replace(/^\d /, '').toUpperCase()))].filter(n => n.length >= 6 && !n.includes(' '));
+  function fixBooks(words) {
+    let n = 0; words.forEach((x, i) => {
+      const w = bare(x.w); if (w.length < 5 || NAMES.has(w) || NUMBERED[w] || STOPS.has(w)) return; const nx = words[i + 1] && bare(words[i + 1].w), pre = i && PRE[bare(words[i - 1].w)];
+      if (!nx || !(/^CHAPTERS?$/.test(nx) || (UNIT[nx] || TEEN[nx] || TENS[nx] || /^\d+$/.test(nx)))) return;
+      let best = null; for (const k of LONG) { const d = dist(w, k), lim = pre && NUMBERED[k] && k[0] === w[0] ? Math.floor(k.length / 2) : nx === 'CHAPTER' ? Math.max(2, Math.floor(k.length / 3)) : 1; if (d <= lim && (!best || d < best.d)) best = { k, d }; }
+      if (best) { x.w = best.k; n++; }
+    }); return n;
+  }
+  function findRefs(words) {
+    // tokens: split "3:16", "1-3" and drop fillers; remember which word each came from
+    const w = [], at = [];
+    words.forEach((x, i) => { const u = norm(x.w).replace(/'S$/, "'S"); if (!u || FILL.has(u)) return; for (const p of /\d/.test(u) ? u.replace(/[:]/g, ' : ').replace(/-/g, ' - ').split(' ') : u.split('-')) if (p) { w.push(p === ':' ? 'COLON' : p.replace(/:$/, '')); at.push(i); } });
+    const out = []; let cx = null;                       // the book and chapter being talked about
+    for (let i = 0; i < w.length; i++) {
+      const t = words[at[i]].s; let bk = bookAt(w, i), j, c, how = 0;
+      const oc = ORD[w[i]] && w[i + 1] === 'CHAPTER' && /^(OF|IN)$/.test(w[i + 2] || '') ? { c: ORD[w[i]], n: 3 } : w[i] === 'CHAPTER' && (c = num(w, i + 1)) && w[i + 1 + c.n] === 'OF' ? { c: c.v, n: 2 + c.n } : null;
+      if (oc) {   // "the third chapter of John"
+        let k = i + oc.n; while (/^(THE|BOOK|GOSPEL|OF)$/.test(w[k] || '')) k++;
+        const b2 = bookAt(w, k); if (b2 && oc.c <= nCh(b2.b)) { const V = versesAt(w, k + b2.n, b2.b, oc.c, false); push(b2.b, oc.c, V, t, at[k + b2.n - 1 + (V ? V.n : 0)]); i = k + b2.n - 1 + (V ? V.n : 0); continue; }
+      }
+      if (bk) {
+        let b = bk.b; if (bk.vague && cx && NUMBERED[w[i]].includes(cx.b)) b = cx.b;
+        j = i + bk.n; while (/^(THE|BOOK|IN|FROM)$/.test(w[j] || '') && w[j + 1] === 'CHAPTER') j++;
+        if (/^CHAPTERS?$/.test(w[j] || '')) { how = 1; j++; }
+        let q = num(w, j);
+        if (q && b === 18 && q.v === 1 && !how) { const z = num(w, j + 1); if (z && z.v > 6 && 100 + z.v <= 150) q = { v: 100 + z.v, n: 1 + z.n }; }   // "Psalm one nineteen"
+        if (!q && how && w[j] === 'ONE') q = { v: 1, n: 1 };
+        if (ONE_CH.has(b)) { const V = versesAt(w, i + bk.n, b, 1, true); if (V) { push(b, 1, V, t, at[i + bk.n + V.n - 1]); i += bk.n + V.n - 1; } continue; }
+        if (!q || q.v < 1 || q.v > nCh(b)) { if (/^VERSES?$/.test(w[j] || '')) { const V = cx && cx.b === b && versesAt(w, j, b, cx.c, true); if (V) { push(b, cx.c, V, t, at[j + V.n - 1]); i = j + V.n - 1; } } continue; }
+        j += q.n; const V = versesAt(w, j, b, q.v, true);
+        if (!V && RISKY.has(b) && !how) continue;
+        push(b, q.v, V, t, at[j - 1 + (V ? V.n : 0)]); i = j - 1 + (V ? V.n : 0); continue;
+      }
+      if (!cx || t - cx.t > 900) continue;
+      if (w[i] === 'CHAPTER') { const q = num(w, i + 1); if (q && q.v >= 1 && q.v <= nCh(cx.b)) { const V = versesAt(w, i + 1 + q.n, cx.b, q.v, false); if (V || Math.abs(q.v - cx.c) <= 2) { push(cx.b, q.v, V, t, at[i + q.n + (V ? V.n : 0)]); i += q.n + (V ? V.n : 0); } } }
+      else if (/^VERSES?$/.test(w[i]) && !(i && (w[i - 1] === 'A' || num(w, i - 1)))) { const V = versesAt(w, i, cx.b, cx.c, false); if (V) { push(cx.b, cx.c, V, t, at[i + V.n - 1]); i += V.n - 1; } }
+    }
+    return out;
+    function push(b, c, V, t, last) { cx = { b, c, t }; out.push({ b, c, v1: V ? V.v1 : 0, v2: V ? V.v2 : 0, t, end: words[Math.min(words.length - 1, last)].e, wi: last }); }
+  }
+  // a reference typed by a person: "1 Cor 3:1-3", "John 3 16", "psalm 23"
+  function parseRef(s) {
+    const m = String(s || '').trim().match(/^((?:[123]|I{1,3}|first|second|third)?\s*[a-z][a-z .]*?)\s*(\d+)(?:\s*[: .]\s*(\d+)(?:\s*[-–—]\s*(\d+))?)?$/i); if (!m) return null;
+    let nm = m[1].toUpperCase().replace(/\./g, '').replace(/\s+/g, ' ').trim(); nm = nm.replace(/^(FIRST|I) /, '1 ').replace(/^(SECOND|II) /, '2 ').replace(/^(THIRD|III) /, '3 ').replace(/^([123])(?=[A-Z])/, '$1 ');
+    const SHORT = { PS: 18, PSA: 18, JN: 42, JHN: 42, MT: 39, MK: 40, LK: 41, PHIL: 49, PHM: 56, JAS: 58, SONG: 21, '1 JN': 61, '2 JN': 62, '3 JN': 63, '1 PT': 59, '2 PT': 60, JUD: 64 };
+    let b = NAMES.has(nm) ? NAMES.get(nm) : nm in SHORT ? SHORT[nm] : BOOKS.findIndex(x => x.toUpperCase() === nm); if (b < 0 && nm.replace(/\d /, '').length >= 2) b = BOOKS.findIndex(x => x.toUpperCase().startsWith(nm));
+    if (b < 0) return null; let c = +m[2], v1 = +(m[3] || 0), v2 = +(m[4] || m[3] || 0);
+    if (ONE_CH.has(b) && !v1) { v1 = v2 = c; c = 1; }
+    if (c < 1 || c > nCh(b) || v1 > nV(b, c)) return null; v2 = Math.min(Math.max(v1, v2), nV(b, c));
+    return { b, c, v1, v2 };
+  }
+
+  /* ---- verses read or quoted ---- */
+  const STOPS = new Set("THE A AN AND OR BUT SO TO OF IN ON AT FOR WITH IS ARE WAS WERE BE BEEN IT THIS THAT THESE THOSE I YOU WE HE SHE THEY ME US HIM HER THEM MY YOUR OUR HIS THEIR ITS AM DO DOES DID HAVE HAS HAD NOT NO IF THEN THAN AS BY FROM UP OUT ABOUT INTO ALL WHO WHICH WHAT WHEN WILL SHALL CAN MAY THERE HERE ONE YE THEE THOU THY UNTO HATH LET SAID SAY CAME PASS BEHOLD DAY MAN MEN GO WENT".split(' '));
+  const IX = {}, H = 1 << 20, hash = (a, b, c, d) => (Math.imul(Math.imul(Math.imul(a, 31) + b, 1000003) + c, 8191) + Math.imul(d, 65599)) >>> 12;
+  const toks = s => s.replace(/[’‘]/g, "'").replace(/[—–-]/g, ' ').toUpperCase().replace(/\b(HON|SAVI|FAV|LAB|NEIGHB|COL|ARM|BEHAVI|CLAM|SPLEND|ENDEAV|VIG|ODI|SAV)OUR/g, '$1OR').split(/\s+/).map(bare).filter(Boolean);
+  function index() {
+    for (const v in VERS) {
+      if (!T[v]) continue; const ids = new Map(), W = [], own = [], vs = [];
+      T[v].forEach((bk, b) => bk.forEach((ch, c) => ch.forEach((tx, n) => { const k = vs.length; vs.push({ b, c: c + 1, n: n + 1, at: W.length }); for (const w of toks(tx)) { let id = ids.get(w); if (id === undefined) ids.set(w, id = ids.size + 1); W.push(id); own.push(k); } })));
+      const N = W.length, head = new Int32Array(H).fill(-1), next = new Int32Array(N), cnt = new Uint32Array(ids.size + 2);
+      for (let i = 0; i < N; i++) cnt[W[i]]++;
+      for (let i = N - 4; i >= 0; i--) { const h = hash(W[i], W[i + 1], W[i + 2], W[i + 3]) & (H - 1); next[i] = head[h]; head[h] = i; }
+      IX[v] = { ids, W: Int32Array.from(W), own: Int32Array.from(own), vs, head, next, cnt };
+    }
+  }
+  const THEE = { THEE: 'YOU', THOU: 'YOU', YE: 'YOU', THY: 'YOUR', THINE: 'YOUR', HATH: 'HAS', UNTO: 'TO', SAITH: 'SAYS', LABOURERS: 'LABORERS' };
+  const same = (a, b) => a === b || (THEE[a] || a) === (THEE[b] || b) || (a.length > 4 && b.length > 4 && (a.startsWith(b) || b.startsWith(a)) && Math.abs(a.length - b.length) <= 3);
+  // best local match between the words of a passage and the words spoken: pairs [passage word, spoken word]
+  function align(P, S) {
+    const m = P.length, n = S.length; if (!m || !n) return { score: 0, pairs: [] };
+    const D = new Float32Array((m + 1) * (n + 1)), B = new Uint8Array((m + 1) * (n + 1)), w = n + 1; let best = 0, bp = 0;
+    for (let i = 1; i <= m; i++) { const gain = STOPS.has(P[i - 1]) ? 1 : 3; for (let j = 1; j <= n; j++) {
+      const k = i * w + j; let v = 0, b = 0; const d = D[k - w - 1] + (same(P[i - 1], S[j - 1]) ? gain : -1.2), u = D[k - w] - 0.8, l = D[k - 1] - 0.8;
+      if (d > v) { v = d; b = 1; } if (u > v) { v = u; b = 2; } if (l > v) { v = l; b = 3; } D[k] = v; B[k] = b; if (v > best) { best = v; bp = k; }
+    } }
+    const pairs = []; let k = bp; while (k && B[k]) { const i = Math.floor(k / w), j = k % w; if (B[k] === 1) { if (same(P[i - 1], S[j - 1])) pairs.push([i - 1, j - 1]); k -= w + 1; } else k -= B[k] === 2 ? w : 1; }
+    return { score: best, pairs: pairs.reverse() };
+  }
+  function passageWords(v, b, c, v1, v2) { const P = [], own = []; for (let n = v1; n <= v2; n++) for (const t of toks(text(v, b, c, n))) { P.push(t); own.push(n); } return { P, own }; }
+  /* every passage in a talk, in order: { b, c, v1, v2, how: 'read' | 'quoted' | 'named', t, end, best: version, tl: { version: { verse: [start, end, [time of each word or null]] } } } */
+  function find(words) {
+    const S = [], sw = []; words.forEach((x, i) => { for (const t of toks(x.w)) if (!FILL.has(t)) { S.push(t); sw.push(i); } });
+    const refs = findRefs(words), used = new Uint8Array(S.length), out = [];
+    const firstAt = t => { let a = 0, b = sw.length; while (a < b) { const m = (a + b) >> 1; if (words[sw[m]].s < t) a = m + 1; else b = m; } return a; };
+    const take = (b, c, v1, v2, lo, hi, min, how) => {   // the best reading of a passage in a stretch of speech, in whichever version fits it better
+      const idx = []; for (let i = lo; i < hi; i++) if (!used[i]) idx.push(i); if (idx.length < 4) return null;
+      const seg = idx.map(i => S[i]), R = {}; let bv = null;
+      for (const v in VERS) { const { P, own } = passageWords(v, b, c, v1, v2), a = align(P, seg); R[v] = { ...a, own, P }; if (!bv || a.score > R[bv].score) bv = v; }
+      const A = R[bv]; if (A.score < min) return null;
+      const cont = A.pairs.filter(([p]) => !STOPS.has(A.P[p])).length; if (cont < 3) return null;
+      // a verse at either edge with only a stray word or two in it was not quoted
+      const weak = n => { const q = A.pairs.filter(([p]) => A.own[p] === n); return q.filter(([p]) => !STOPS.has(A.P[p])).length < 2 && q.length < 0.4 * A.own.filter(x => x === n).length; };
+      for (let e; A.own[A.pairs[0][0]] !== A.own[A.pairs[A.pairs.length - 1][0]];) {
+        if (weak(e = A.own[A.pairs[A.pairs.length - 1][0]]) || weak(e = A.own[A.pairs[0][0]])) A.pairs = A.pairs.filter(([p]) => A.own[p] !== e); else break;
+      }
+      const a0 = idx[A.pairs[0][1]], a1 = idx[A.pairs[A.pairs.length - 1][1]], n1 = A.own[A.pairs[0][0]], n2 = A.own[A.pairs[A.pairs.length - 1][0]];
+      const tl = {}; for (const v in VERS) { const r = R[v]; if (r.score < min * 0.8 || r.score < A.score * 0.45) continue; const q = tl[v] = {}; r.own.forEach((n, p) => { (q[n] ||= []).push(null); }); const off = {}; r.own.forEach((n, p) => { if (off[n] === undefined) off[n] = p; }); for (const [p, s] of r.pairs) { const n = r.own[p]; q[n][p - off[n]] = words[sw[idx[s]]].s; } }
+      for (let i = a0; i <= a1; i++) used[i] = 1;
+      return { b, c, v1: n1, v2: n2, how, t: words[sw[a0]].s, end: words[sw[a1]].e, best: bv, tl, score: A.score };
+    };
+    // 1. references that are named: look for the reading that follows (or comes just before)
+    refs.forEach((r, i) => {
+      const nx = refs.slice(i + 1).find(q => q.b !== r.b || q.c !== r.c || (q.v1 && r.v1 && (q.v1 > r.v2 || q.v2 < r.v1))), v1 = r.v1 || 1, v2 = r.v1 ? r.v2 : nV(r.b, r.c);
+      let len = 0; for (let n = v1; n <= v2; n++) len += toks(text('kjv', r.b, r.c, n)).length;
+      const from = firstAt(r.t - 14), to = firstAt(Math.min(nx ? nx.t : 1e9, r.end + Math.min(420, 40 + len * 0.9)));
+      let any = null;
+      for (let k = 0; k < (len > 60 ? 5 : 2); k++) {
+        const g = take(r.b, r.c, v1, v2, from, to, r.v1 ? 14 : 20, 'read'); if (!g) break; g.said = r.t; out.push(g); any ||= g;
+        if (g.t < r.t && g.end < r.t) g.how = 'quoted';
+      }
+      const near = out.find(g => g.b === r.b && g.c === r.c && g.t < r.t + 25 && g.end > r.t - 16 && (!r.v1 || (g.v1 <= r.v2 && g.v2 >= r.v1)));
+      if (near) { if (near.t > r.t && near.named === undefined) near.named = r.t; if (r.v1 && near.how === 'read') { near.r1 = r.v1; near.r2 = r.v2; } }
+      else if (r.v1 && !out.some(g => g.how === 'named' && g.b === r.b && g.c === r.c && g.v1 === r.v1 && r.t - g.t < 20)) out.push({ b: r.b, c: r.c, v1: r.v1, v2: r.v2, how: 'named', t: r.t, end: r.end, best: null, tl: {} });
+    });
+    // 2. verses quoted without a reference: four words in a row that are in the Bible, then a careful match around them
+    const seen = new Set(), hits = [];
+    for (const v in VERS) {
+      const X = IX[v], id = S.map(t => X.ids.get(t) || 0), N = X.W.length;
+      for (let i = 0; i + 4 <= S.length; i++) {
+        if (used[i] || !id[i] || !id[i + 1] || !id[i + 2] || !id[i + 3]) continue;
+        let rare = 0; for (let k = 0; k < 4; k++) rare += Math.log(N / X.cnt[id[i + k]]);
+        if (rare < 17) continue; let n = 0;
+        for (let p = X.head[hash(id[i], id[i + 1], id[i + 2], id[i + 3]) & (H - 1)]; p >= 0 && n < 40; p = X.next[p], n++) {
+          if (X.W[p] !== id[i] || X.W[p + 1] !== id[i + 1] || X.W[p + 2] !== id[i + 2] || X.W[p + 3] !== id[i + 3]) continue;
+          let L = 4, r = rare; while (p + L < N && i + L < S.length && X.W[p + L] === id[i + L] && X.own[p + L] === X.own[p]) { r += Math.log(N / X.cnt[id[i + L]]); L++; }
+          const o = X.vs[X.own[p]], key = X.own[p] + ':' + Math.floor(i / 30); if (!seen.has(key)) { seen.add(key); hits.push({ ...o, i, L, r, q: r + L }); }
+        }
+      }
+    }
+    // chapters already open in the talk come first when the same words are in several places
+    const cxAt = i => { const t = words[sw[i]].s; return refs.filter(r => Math.abs(r.t - t) < 600).map(r => r.b * 200 + r.c); };
+    const groups = new Map(); for (const h of hits) { const k = Math.floor(h.i / 25); (groups.get(k) || groups.set(k, []).get(k)).push(h); }
+    for (const [, hs] of [...groups].sort((a, b) => a[0] - b[0])) {
+      const c0 = cxAt(hs[0].i); hs.forEach(h => { h.q += c0.includes(h.b * 200 + h.c) ? 12 : 0; }); hs.sort((a, b) => b.q - a.q);
+      let best = null; 
+      for (const h of hs.slice(0, 14)) {
+        if (used[h.i]) continue; const open = c0.includes(h.b * 200 + h.c), lo = Math.max(0, h.i - 45), hi = Math.min(S.length, h.i + 70), a = Math.max(1, h.n - 2), z = Math.min(nV(h.b, h.c), h.n + 3);
+        for (const v in VERS) { const { P } = passageWords(v, h.b, h.c, a, z), seg = []; for (let i = lo; i < hi; i++) seg.push(used[i] ? '#' : S[i]); const r = align(P, seg), sc = r.score + (open ? 6 : 0); if (!best || sc > best.sc) best = { h, a, z, lo, hi, sc, open }; }
+      }
+      if (best) { const g = take(best.h.b, best.h.c, best.a, best.z, best.lo, best.hi, best.open ? 14 : best.h.L >= 6 && best.h.r >= 27 ? 12 : 19, 'quoted'); if (g) out.push(g); }
+    }
+    out.sort((a, b) => a.t - b.t);
+    // he named the verses and began to read them: keep the page open to the end of the range, even where his translation's words differ too much to follow
+    out.forEach((g, i) => {
+      if (!g.r1 || g.how !== 'read' || g.r2 <= g.v2 || g.r2 - g.v2 > 12 || g.v1 > g.r1 + 2) return;
+      const nx = out[i + 1] ? out[i + 1].t : words[words.length - 1].e, rest = passageWords(g.best, g.b, g.c, g.v2 + 1, g.r2).P.length;
+      const e = Math.min(nx - 0.5, g.end + rest * 0.4); if (e - g.end > rest * 0.25) { g.v1 = Math.min(g.v1, g.r1); g.v2 = g.r2; g.end = e; }
+    });
+    // join neighbours: the same passage read on, with a short remark between
+    const res = []; for (const g of out) {
+      const p = res[res.length - 1];
+      if (p && p.b === g.b && p.c === g.c && g.how !== 'named' && p.how !== 'named' && g.t - p.end < 6 && g.v1 >= p.v1 && g.v1 <= p.v2 + 1) {
+        for (const v in g.tl) { const q = p.tl[v] ||= {}; for (const n in g.tl[v]) { const a = q[n]; q[n] = a ? a.map((x, i) => x ?? g.tl[v][n][i]) : g.tl[v][n]; } } p.v2 = Math.max(p.v2, g.v2); p.end = Math.max(p.end, g.end); continue;
+      }
+      if (p && g.how === 'named' && p.b === g.b && p.c === g.c && g.v1 >= p.v1 && g.v2 <= p.v2 && g.t < p.end + 8) continue;
+      res.push(g);
+    }
+    return res;
+  }
+  /* The words to show for a passage in one version, each with the moment it is said (null: not read aloud).
+     A version other than the one he read is timed verse by verse from the version that fits. */
+  function timed(g, v, own) {
+    const src = g.tl[v] ? v : g.best, out = [];
+    for (let n = g.v1; n <= g.v2; n++) {
+      const tx = own ? '' : text(v, g.b, g.c, n) || text('kjv', g.b, g.c, n); if (!tx && !own) continue;
+      const show = (own || tx).split(/\s+/).filter(Boolean), tl = src && g.tl[src] && g.tl[src][n]; let tm = show.map(() => null);
+      if (own && g.best) { const N = show.length; tm = show.map((_, i) => g.t + (g.end - g.t) * i / N); }
+      else if (tl && tl.some(x => x !== null)) {
+        const ks = tl.map((x, i) => x === null ? -1 : i).filter(i => i >= 0), a = ks[0], z = ks[ks.length - 1], T0 = tl[a], T1 = tl[z];
+        if (src === v) { // punctuation-only tokens and hyphens do not change the count often; map by the running count of index words
+          let k = 0; const at = show.map(w => { const o = k; k += toks(w).length; return o; });
+          tm = at.map(i => { if (i < a || i > z) return null; if (tl[i] != null) return tl[i]; let l = i, r = i; while (l > a && tl[l] == null) l--; while (r < z && tl[r] == null) r++; return r > l ? tl[l] + (tl[r] - tl[l]) * (i - l) / (r - l) : tl[l]; });
+        } else { const N = show.length, f0 = a / tl.length, f1 = (z + 1) / tl.length; tm = show.map((_, i) => { const f = i / N; return f < f0 || f >= f1 ? null : T0 + (T1 - T0) * (f - f0) / Math.max(1e-6, f1 - f0); }); }
+      }
+      out.push({ n, words: show.map((w, i) => ({ w, t: tm[i] })) }); if (own) break;
+    }
+    return out;
+  }
+  // follow one passage a person has named (added or corrected by hand) in the speech between two moments
+  function follow(words, r, from, to) {
+    const S = [], sw = []; words.forEach((x, i) => { if (x.s >= from && x.s <= to) for (const t of toks(x.w)) { S.push(t); sw.push(i); } }); if (S.length < 4) return null;
+    let bv = null; const R = {}; for (const v in VERS) { const { P, own } = passageWords(v, r.b, r.c, r.v1, r.v2), a = align(P, S); R[v] = { ...a, own }; if (!bv || a.score > R[bv].score) bv = v; }
+    if (R[bv].score < 12) return null; const tl = {};
+    for (const v in VERS) { if (R[v].score < R[bv].score * 0.45) continue; const q = tl[v] = {}, off = {}; R[v].own.forEach((n, p) => { if (off[n] === undefined) off[n] = p; (q[n] ||= []).push(null); }); for (const [p, s] of R[v].pairs) q[R[v].own[p]][p - off[R[v].own[p]]] = words[sw[s]].s; }
+    const A = R[bv].pairs; return { t: words[sw[A[0][1]]].s, end: words[sw[A[A.length - 1][1]]].e, best: bv, tl };
+  }
+  return { fixBooks, follow, VERS, BOOKS, load, use, ready, find, findRefs, parseRef, refName, text, timed, nCh, nV };
+})();
+if (typeof module !== 'undefined') module.exports = Bible;
+
+</script>
+<script>
+/* CharisFolks Podcast Polish - full-length illustrated lesson video: pictures and key points for the whole talk, captions,
+   and the Bible passage on screen, word by word, whenever one is named, read or quoted. Uses Reel.kit (drawings) and Bible (passages). */
+const Lesson = (() => {
+  const K = Reel.kit, { clamp, calm, col, rr, wrap, SERIF } = K, SANS = 'Montserrat';
+  const SIZES = { wide: [1920, 1080], tall: [1080, 1920] }, TITLE = 5, END = 6;
+  const BK = new Map(Bible.BOOKS.flatMap(b => b.split(' ')).filter(w => /[a-z]{3}/.test(w) && !/^(Song|Acts|Numbers|Judges|Kings|Mark|Job)$/.test(w)).map(w => [w.toUpperCase(), w]));
+  const PROPER = new Map(K.PROPER.filter(p => p !== 'Mark').map(p => [p.toUpperCase(), p]));
+  // the speech model writes capitals only: turn that into a normal sentence, leave anything a person or Claude typed alone
+  function sentence(s) {
+    s = String(s || '').trim(); if (!s || s !== s.toUpperCase()) return s;
+    return s.split(/\s+/).map((w, i) => { const b = w.replace(/[^A-Z0-9']/g, ''), p = PROPER.get(b) || BK.get(b); if (p) return w.replace(b, p); if (/^I('|$)/.test(b)) return 'I' + w.slice(1).toLowerCase(); const l = w.toLowerCase(); return i ? l : l.charAt(0).toUpperCase() + l.slice(1); }).join(' ').replace(/\bcharis folks\b/gi, 'Charis Folks');
+  }
+  const clock = s => { s = Math.max(0, s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = Math.floor(s % 60); return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
+  const secs = t => { const p = String(t).trim().split(':').map(Number); return p.length && p.every(isFinite) ? p.reduce((a, b) => a * 60 + b, 0) : NaN; };
+  const inPassage = (ps, t) => ps.some(p => p.on !== false && t >= (p.named !== undefined && p.t - p.named < 25 ? p.named : p.t) - 0.5 && t < p.end + 0.5);
+
+  /* ---- planning on the device: a picture every 8 to 14 seconds with the one word or phrase it stands for. The speech
+     model mishears some words, so whole sentences are not put on screen in large type unless Claude has read them ---- */
+  const PHRASES = ('HOLY SPIRIT|HOLY GHOST|QUIET TIME|NEW CREATION|NEW LIFE|ETERNAL LIFE|WORD OF GOD|SON OF GOD|KINGDOM OF GOD|LOVE OF GOD|GRACE OF GOD|WILL OF GOD|CHILD OF GOD|CHILDREN OF GOD|PEOPLE OF GOD|FRUIT OF THE SPIRIT|SOLID FOUNDATION|JESUS CHRIST|BODY OF CHRIST|LIVING WATER|GOOD NEWS|GOOD WORKS|GREAT COMMISSION|SPIRITUAL GROWTH|DAILY HABITS|GODLY HABITS|EARLY CHURCH|LOCAL CHURCH|GOOD SHEPHERD').split('|').map(p => p.split(' '));
+  function autoPlan(T, passages, from = 0, to = 1e9) {
+    const ws = T.words.filter(w => w.s >= from && w.s < to && !K.FILLER.has(w.w) && !inPassage(passages, w.s)), groups = []; let G = null;
+    for (const w of ws) { if (G && (w.s - G[0].s > 13 || (w.s - G[0].s > 8 && w.s - G[G.length - 1].e > 0.3) || w.s - G[G.length - 1].e > 4)) { groups.push(G); G = null; } (G ||= []).push(w); } if (G) groups.push(G);
+    const last = {}, beats = []; let prev = '';
+    for (const g of groups) {
+      const t = g[0].s; if (g.length < 4) continue; let best = null;
+      g.forEach((w, i) => { const b = K.bare(w.w); if (K.STOP.has(b) || b.length < 3) return; for (const [m, kind] of [[K.WORD2SCENE, 'scene'], [K.WORD2ICON, 'card']]) { const n = m[b]; if (!n) continue; const age = t - (last[kind + n] ?? -1e4), sc = Math.min(age, 240) / 60 + (kind === 'scene' ? 1.6 : 0) + (prev === kind + n ? -9 : 0); if (!best || sc > best.sc) best = { sc, kind, n, i }; } });
+      if (!best || best.sc <= 1.5) continue;   // nothing new to draw: the picture before stays
+      const at = p => { for (let i = Math.max(0, best.i - p.length + 1); i <= best.i; i++) if (p.every((x, k) => g[i + k] && K.bare(g[i + k].w) === x)) return true; return false; };
+      const ph = PHRASES.find(at), text = sentence((ph ? ph.join(' ') : g[best.i].w).toUpperCase());
+      last[best.kind + best.n] = t; prev = best.kind + best.n; beats.push(best.kind === 'scene' ? { t, kind: 'scene', a: best.n, b: text } : { t, kind: 'card', a: '', b: text, icon: best.n });
+    }
+    return beats;
+  }
+
+  /* ---- planning with Claude, about six minutes of the talk at a time ---- */
+  const KINDS = ['scene', 'card', 'tags', 'number', 'tiles', 'compare', 'quote'];
+  async function claudePlan(sample, T, passages, o = {}) {
+    const segs = T.segs.filter(s => s.text), parts = []; let cur = [];
+    for (const s of segs) { if (cur.length && s.end - cur[0].start > 360) { parts.push(cur); cur = []; } cur.push(s); } if (cur.length) parts.push(cur);
+    const out = { beats: [], sections: [], refs: [], fixes: [], by: 0, of: parts.length }; let sofar = '';
+    for (let i = 0; i < parts.length; i++) {
+      o.onProgress && o.onProgress(i, parts.length); const P = parts[i], a = P[0].start, z = P[P.length - 1].end, here = passages.filter(p => p.t < z && p.end > a);
+      const prompt = `You are planning the pictures for a full-length teaching video by CharisFolks, a Christian ministry. The speaker is ${o.host || 'Victor Ojo'}. This is part ${i + 1} of ${parts.length} of ${o.kind === 'academy' ? 'a Bible course lesson' : 'a podcast episode'}${o.title ? ` called "${o.title}"` : ''}. The viewer hears the whole talk; you choose what is on screen while he speaks.
+Below is an automatic transcript with start and end times in seconds. It is uppercase, has no punctuation, and some words are misheard.${o.glossary && o.glossary.length ? ' Always spell these exactly like this: ' + o.glossary.join(', ') + '.' : ''}
+
+Answer with JSON only:
+{"sections":[{"t":0,"title":"chapter title, 2 to 6 words"}],
+ "beats":[{"t":0,"kind":"scene","a":"","b":""}],
+ "refs":[{"t":0,"ref":"John 15:5"}],
+ "fixes":[{"wrong":"EXACT MISHEARD WORDS","right":"Corrected Words"}]}
+"sections": 0 to 3 places where he moves to a new main point.${sofar ? ` Chapters so far: ${sofar}. Do not repeat them.` : ' Start with one at the first line.'}
+"beats": one every 8 to 15 seconds, timed to the moment the idea is said, in sentence case, using his own words and ideas only. Kinds:
+  scene: an illustrated picture. a = one of: ${Reel.SCENES.join(', ')}; b = the point in 3 to 8 words. Use a scene for at least half of the beats, the one that truly shows the idea, and do not use the same one twice within two minutes.
+  card: a = label of 1 to 3 words, b = the key point in 3 to 9 words
+  quote: a = "", b = a memorable line he says, at most 14 words, in his words
+  tags: a = one icon from: ${Object.keys(Reel.ICONS).join(', ')}; b = 2 or 3 short points, comma separated
+  number: a = a number he says, b = what it counts
+  tiles: a = 2 or 3 items "value label; value label"
+  compare: a = 2 or 3 items "number label; number label", b = a short verdict
+"refs": Bible passages he names, reads, quotes or clearly alludes to that are missing from the list below, with the time he does. Only ones you are sure of. The app shows the verse text itself, so never write out verse text.
+"fixes": misheard names, Bible words and ministry terms. Keep each short.
+Passages the app already shows (plan no beats inside these times): ${here.length ? here.map(p => `${Bible.refName(p)} at ${p.t.toFixed(0)}-${p.end.toFixed(0)}`).join('; ') : 'none'}.
+${o.ideas ? `\nHis recurring themes and the pictures that suit them. Prefer these when they fit:\n${o.ideas}\n` : ''}
+Transcript:
+${P.map(s => `[${s.start.toFixed(1)}-${s.end.toFixed(1)}] ${s.text}`).join('\n')}`;
+      let ok = false;
+      for (let k = 0; k < 2 && !ok; k++) {
+        try {
+          const r = await sample.json(prompt, { modelTier: 'default' }), inside = x => x && isFinite(x.t) && x.t >= a - 2 && x.t <= z + 1;
+          const beats = (r.beats || []).filter(b => inside(b) && KINDS.includes(b.kind) && (b.kind !== 'scene' || K.SC[b.a])).map(b => ({ t: +b.t, kind: b.kind, a: String(b.a ?? '').slice(0, 90), b: String(b.b ?? '').slice(0, 120) }));
+          if (!beats.length) throw new Error('no beats');
+          out.beats.push(...beats); const S = (r.sections || []).filter(s => inside(s) && s.title).map(s => ({ t: +s.t, title: String(s.title).slice(0, 60) })); out.sections.push(...S); sofar += (sofar && S.length ? '; ' : '') + S.map(s => s.title).join('; ');
+          for (const x of r.refs || []) { const g = inside(x) && Bible.parseRef(x.ref); if (g && g.v1) out.refs.push({ ...g, t: +x.t }); }
+          out.fixes.push(...(r.fixes || []).filter(f => f && f.wrong && f.right)); out.by++; ok = true;
+        } catch (e) {
+          if (e && (e.code === 'not_granted' || e.code === 'declined')) throw e;
+          if (k === 0) await new Promise(r => setTimeout(r, e && e.code === 'rate_limited' ? 8000 : 1200));
+        }
+      }
+      if (!ok) out.beats.push(...autoPlan(T, passages, a, z + 0.1));   // this part is planned on the device instead
+    }
+    out.beats.sort((x, y) => x.t - y.t); out.sections.sort((x, y) => x.t - y.t); return out;
+  }
+
+  /* ---- the plan as text a person can edit ---- */
+  const planText = p => [...p.sections.map(s => ({ t: s.t, l: `chapter | ${s.title}` })), ...p.beats.map(b => ({ t: b.t, l: `${b.kind} | ${b.kind === 'card' && b.icon && !b.a ? 'icon ' + b.icon : b.a} | ${b.b}` }))].sort((a, b) => a.t - b.t).map(x => `${clock(x.t)} | ${x.l}`).join('\n');
+  function textPlan(text) {
+    const beats = [], sections = [];
+    for (const line of String(text).split('\n')) {
+      const p = line.split('|').map(s => s.trim()), t = secs(p[0]); if (p.length < 3 || !isFinite(t)) continue; const k = p[1].toLowerCase();
+      if (k === 'chapter' || k === 'section') sections.push({ t, title: p[2] });
+      else if (KINDS.includes(k)) { const m = /^icon (\S+)$/.exec(p[2] || ''); beats.push({ t, kind: k, a: m ? '' : p[2] || '', b: p.slice(3).join(' | '), ...(m ? { icon: m[1] } : {}) }); }
+    }
+    return { beats: beats.sort((a, b) => a.t - b.t), sections: sections.sort((a, b) => a.t - b.t) };
+  }
+
+  /* ---- layout ---- */
+  const LAY = {
+    wide: { pad: 96, head: 62, pic: [880, 168, 944, 640], txt: [96, 168, 720, 640], big: 84, cap: [960, 930, 1500, 46], page: [150, 150, 1620, 760], verse: [92, 50], bar: 1040 },
+    tall: { pad: 60, head: 96, pic: [60, 250, 960, 640], txt: [60, 950, 960, 420], big: 88, cap: [540, 1560, 940, 54], page: [60, 250, 960, 1380], verse: [84, 54], bar: 1800 }
+  };
+  let ruler = null; const measure = () => ruler ||= document.createElement('canvas').getContext('2d');
+  // set a passage in lines and pages; every word keeps the moment it is said
+  function setPassage(p, L, v) {
+    const g = measure(), vs = Bible.timed(p, v, p.own), items = []; if (!vs.length) return null;
+    vs.forEach(x => { x.words.forEach((w, i) => items.push({ ...w, n: i === 0 && !p.own && (vs.length > 1 || p.v2 > p.v1) ? x.n : 0 })); });
+    const [, , w, h] = L.page, top = L === LAY.wide ? 150 : 210; let lines, size, lh;
+    for (size = L.verse[0]; ; size -= 4) {
+      g.font = `400 ${size}px ${SERIF}`; lh = size * 1.28; const sp = g.measureText(' ').width; lines = []; let cur = [], x = 0;
+      for (const it of items) { const ww = g.measureText(it.w).width, nw = it.n ? size * 0.36 * String(it.n).length + size * 0.18 : 0; if (cur.length && x + ww + nw > w) { lines.push(cur); cur = []; x = 0; } cur.push({ ...it, x: x + nw, nx: x, ww }); x += ww + nw + sp; }
+      if (cur.length) lines.push(cur); if (lines.length * lh <= h - top || size <= L.verse[1]) break;
+    }
+    const per = Math.max(2, Math.floor((h - top) / lh)), pages = []; for (let i = 0; i < lines.length; i += per) pages.push(lines.slice(i, i + per));
+    const read = items.some(i => i.t != null), t0 = Math.min(p.named ?? p.t, p.t), a0 = (p.named !== undefined && p.t - p.named > 25 ? p.t : t0) - 0.3; let a1 = read ? p.end + 1.4 : p.t + clamp(items.length * 0.32, 6, 13);
+    // each page opens with its first spoken word; pages with no timing share the time that is left
+    const pt = pages.map(pg => { const f = pg.flat().find(i => i.t != null); return f ? f.t - 0.4 : null; }); pt[0] = a0;
+    const lastT = Math.max(...items.map(i => i.t ?? 0)); for (let i = 1; i < pt.length; i++) if (pt[i] == null) { const from = Math.max(pt[i - 1], read ? lastT : a0), n = pt.length - i; pt[i] = from + (a1 - from) / (n + 1); }
+    let n = pages.length; if (!read) n = Math.max(1, Math.min(n, 2)); else { while (n > 1 && pt[n - 1] > a1 - 1.5) n--; }
+    return { ref: Bible.refName(p), v, tag: p.own ? '' : Bible.VERS[v].short, a0, a1, read, size, lh, top, pages: pages.slice(0, n), pt: pt.slice(0, n) };
+  }
+  function captions(lines, max) {
+    const out = []; for (const L of lines) {
+      const tk = L.text.split(' ').filter(Boolean), same = L.words && tk.length === L.words.length;
+      const w = tk.map((x, i) => ({ w: x, t: same ? L.words[i].s : L.s + (L.e - L.s) * i / tk.length })).filter(x => !K.FILLER.has(K.bare(x.w).toUpperCase())); let cur = [];
+      if (w[0] && /^[A-Z]/.test(tk[0])) w[0].w = w[0].w.charAt(0).toUpperCase() + w[0].w.slice(1);
+      w.forEach((x, i) => { const len = cur.reduce((a, y) => a + y.w.length + 1, 0), gap = i && w[i].t - w[i - 1].t; if (cur.length && (len + x.w.length > max || gap > 1.6 || (len > max * 0.55 && /[.?!;:,]$/.test(w[i - 1].w)))) { out.push(cur); cur = []; } cur.push(x); }); if (cur.length) out.push(cur);
+    }
+    return out.map((c, i) => { const nx = out[i + 1] ? out[i + 1][0].t : 1e9, last = c[c.length - 1].t; return { words: c, a: c[0].t - 0.05, z: Math.min(nx - 0.05, last + 1.4) }; });
+  }
+  /* o: { shape, themeKey, title, series, host, photo, dur, off, tail, beats, sections, passages, version, lines, caps } */
+  function build(o) {
+    const L = LAY[o.shape], M = Reel.kit.MOTION[o.themeKey], th = Reel.THEMES[o.themeKey], best = {};
+    for (const p of o.passages) if (p.best) best[p.best] = (best[p.best] || 0) + 1; const common = Object.entries(best).sort((a, b) => b[1] - a[1])[0];
+    const steady = common && common[1] >= 3 && common[1] >= 0.7 * Object.values(best).reduce((a, b) => a + b, 0) ? common[0] : '';   // he clearly follows one version: do not switch for a loose quote
+    let ps = o.passages.filter(p => p.on !== false).map(p => setPassage(p, L, o.version && o.version !== 'auto' ? o.version : steady || p.best || (common ? common[0] : 'bsb'))).filter(Boolean).sort((a, b) => a.a0 - b.a0);
+    ps.forEach((p, i) => { const n = ps[i + 1]; if (n && p.a1 > n.a0) { if (n.read || !p.read) p.a1 = n.a0; else n.a0 = Math.min(p.a1, n.a1 - 4); } }); ps = ps.filter(p => p.a1 - p.a0 > 1.5);
+    const beats = []; const first = o.off >= 3 ? 0 : TITLE;
+    for (const b of [...o.sections.map(s => ({ t: s.t, kind: 'chapter', a: '', b: s.title })), ...o.beats].sort((a, b) => a.t - b.t || (a.kind === 'chapter' ? -1 : 1))) {
+      const pv = beats[beats.length - 1], t = Math.max(first, b.t); if (pv && t - pv.t < (pv.kind === 'chapter' ? 3.5 : 3)) { if (b.kind === 'chapter') { b.t = pv.t; beats[beats.length - 1] = { ...b, t: pv.t }; } else if (pv.kind === 'chapter' && !pv.sc) pv.sc = b.kind === 'scene' ? b.a : ''; continue; }
+      if (t < o.dur) beats.push({ ...b, t });
+    }
+    beats.forEach((b, i) => { if (b.kind === 'chapter') { b.no = beats.slice(0, i + 1).filter(x => x.kind === 'chapter').length; if (!b.sc) { const n = beats.slice(i + 1, i + 5).find(x => x.kind === 'scene'); b.sc = n ? n.a : ''; } } });
+    return { ...o, L, M, th, ps, beats, W: SIZES[o.shape][0], H: SIZES[o.shape][1], caps: o.caps === false ? [] : captions(o.lines, o.shape === 'wide' ? 74 : 46), total: o.dur + Math.max(END, o.tail || 0) };
+  }
+
+  /* ---- drawing ---- */
+  const at = (list, t, key) => { let a = 0, b = list.length; while (a < b) { const m = (a + b) >> 1; if (list[m][key] <= t) a = m + 1; else b = m; } return a - 1; };
+  const bgCache = new WeakMap();
+  function ground(g, st) {   // the still background is drawn once and reused, which makes long videos much faster to create
+    let c = bgCache.get(st); if (!c) {
+      c = document.createElement('canvas'); c.width = st.W; c.height = st.H; const x = c.getContext('2d'), gr = x.createLinearGradient(0, 0, st.W * 0.4, st.H); gr.addColorStop(0, st.M.dark[0]); gr.addColorStop(1, st.M.dark[1]); x.fillStyle = gr; x.fillRect(0, 0, st.W, st.H);
+      const rg = x.createRadialGradient(st.W * 0.8, st.H * 0.15, 0, st.W * 0.8, st.H * 0.15, st.W * 0.6); rg.addColorStop(0, 'rgba(255,255,255,.09)'); rg.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = rg; x.fillRect(0, 0, st.W, st.H); bgCache.set(st, c);
+    }
+    g.drawImage(c, 0, 0, st.W, st.H);
+  }
+  function header(g, st, ink, right) {
+    const { L, W, th } = st, im = K.img(th.logo === 'pod' ? 'podLogo' : 'acadBadge'), y = L.head, h = st.shape === 'wide' ? 64 : 84; let x = L.pad;
+    if (im) { const w = h * im.width / im.height; g.drawImage(im, x, y - h / 2, w, h); x += w + 22; }
+    g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = ink; g.font = `800 ${h * 0.4}px ${SANS}`; const name = fit(g, st.series || (th.group === 'academy' ? 'Charis Folks Academy' : 'The Charis Folks Podcast'), W * 0.42); g.fillText(name, x, y);
+    if (right) { g.textAlign = 'right'; g.globalAlpha *= 0.72; g.font = `600 ${h * 0.36}px ${SANS}`; g.fillText(fit(g, right, st.shape === 'wide' ? W * 0.36 : W - x - g.measureText(name).width - 100), W - L.pad, y); g.globalAlpha /= 0.72; }
+    g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+  }
+  function fit(g, s, w) { if (g.measureText(s).width <= w) return s; while (s.length > 3 && g.measureText(s + '…').width > w) s = s.slice(0, -1); return s.trim() + '…'; }
+  const colours = (M) => { const C = { ink: '#ffffff', acc: M.accD, light: '#ffffff', soft: M.light }; if (C.acc === '#0e2132') C.acc = M.light; return C; };
+  function picture(g, st, b, since) {
+    const [x, y, w, h] = st.L.pic, C = colours(st.M), p = calm(since / 1.1); let name = b.kind === 'scene' ? b.a : b.kind === 'chapter' ? b.sc : '';
+    g.save(); rr(g, x, y, w, h, 36); g.fillStyle = 'rgba(255,255,255,.09)'; g.fill(); g.clip(); g.translate(x + w / 2, y + h / 2);
+    if (name && K.SC[name]) { const s = Math.min(w / 944, h / 640); g.scale(s, s); g.lineCap = g.lineJoin = 'round'; try { K.SC[name](g, w / s, h / s, p, since, C); } catch (e) {} }
+    else if (b.kind === 'tiles' || b.kind === 'compare') { const s = w / 1080; g.scale(s, s); g.translate(-540, -1080 + (b.kind === 'compare' ? -30 : 0)); K.visual(g, st, { ...b, b: b.kind === 'compare' ? '' : b.b, t: 0 }, since, true, st.M); }
+    else if (b.kind === 'number') { K.glow(g, 0, 0, 380, C.acc, 0.35 * p); const num = parseFloat(String(b.a).replace(/,/g, '')), shown = isFinite(num) && /^[\d,.]+$/.test(b.a) && num === Math.round(num) ? Math.round(num * calm(since / 1.2)).toLocaleString('en-US') : b.a; g.textAlign = 'center'; g.fillStyle = C.acc; const s = K.fitFont(g, String(shown), SANS, 900, w - 120, 1, 330, 80).size; g.font = `900 ${s}px ${SANS}`; g.fillText(shown, 0, s * 0.36); }
+    else { const n = b.kind === 'tags' ? b.a : b.icon, ic = Reel.ICONS[n] ? n : b.kind === 'quote' ? 'message-circle' : 'book-open', r = 170; K.glow(g, 0, 0, 420, C.acc, 0.3 * p); for (let i = 0; i < 3; i++) { g.globalAlpha = 0.16 * p; g.strokeStyle = C.acc; g.lineWidth = 3; g.beginPath(); g.arc(0, 0, r + 46 + i * 46 + Math.sin(since * 0.8 + i) * 7, 0, 7); g.stroke(); } g.globalAlpha = p; g.fillStyle = st.M.accD === '#0e2132' ? '#0e2132' : C.acc; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill(); const I = K.iconImg(ic, st.M.accD === '#ffe08a' ? '#141414' : '#ffffff'); if (I) g.drawImage(I, -95, -95, 190, 190); }
+    g.restore();
+  }
+  function words(g, st, b, since) {
+    const [x, y, w, h] = st.L.txt, C = colours(st.M), wide = st.shape === 'wide', a = calm(since / 0.8); g.save(); g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    let label = b.kind === 'chapter' ? 'Part ' + b.no : b.kind === 'card' ? sentence(b.a) : '', text = sentence(b.b), list = null;
+    if (b.kind === 'tags') { list = b.b.split(',').map(s => sentence(s.trim())).filter(Boolean).slice(0, 3); text = ''; }
+    if (b.kind === 'tiles') text = b.b ? sentence(b.b) : '';
+    if (b.kind === 'quote') text = '“' + text.replace(/[“”"]/g, '') + '”';
+    const serif = b.kind === 'quote' || b.kind === 'chapter', fam = serif ? SERIF : SANS, wt = serif ? 'italic 400' : '900', f = text ? K.fitFont(g, text, fam, wt, w, wide ? 5 : 4, serif ? st.L.big * 1.15 : st.L.big, 44) : { size: 60, lines: [] }, lh = f.size * 1.1;
+    const LH = label ? 62 : 0, tot = LH + (list ? list.length * 104 : f.lines.length * lh); let yy = wide ? y + (h - tot) / 2 : y + Math.max(0, (h - tot) / 2);
+    if (label) { g.globalAlpha = a; g.fillStyle = C.acc; g.font = `800 34px ${SANS}`; g.fillText(label, x, yy + 34); yy += LH; }
+    if (list) list.forEach((s, i) => { const k = calm((since - 0.3 - i * 0.6) / 0.7); if (k <= 0) return; g.globalAlpha = k; g.fillStyle = C.acc; g.beginPath(); g.arc(x + 12 + (1 - k) * 20, yy + 48 + i * 104, 12, 0, 7); g.fill(); g.fillStyle = '#ffffff'; g.font = `800 ${K.fitFont(g, s, SANS, 800, w - 60, 1, 56, 34).size}px ${SANS}`; g.fillText(s, x + 48 + (1 - k) * 20, yy + 66 + i * 104); });
+    else f.lines.forEach((l, i) => { const k = calm((since - 0.12 - i * 0.12) / 0.8); g.globalAlpha = k; g.fillStyle = '#ffffff'; g.font = `${wt} ${f.size}px ${fam}`; g.fillText(l, x, yy + f.size * 0.82 + i * lh + (1 - k) * 22); });
+    g.restore();
+  }
+  function caption(g, st, t) {
+    const i = at(st.caps, t, 'a'); if (i < 0) return; const c = st.caps[i]; if (t > c.z) return; const [cx, y, w, size] = st.L.cap;
+    g.save(); g.font = `700 ${size}px ${SANS}`; g.textAlign = 'left'; const sp = g.measureText(' ').width, L = [[]]; let x = 0;
+    for (const k of c.words) { const ww = g.measureText(k.w).width; if (x + ww > w && L[L.length - 1].length) { L.push([]); x = 0; } L[L.length - 1].push({ ...k, ww }); x += ww + sp; }
+    const cur = at(c.words, t, 't'); let n = 0;
+    L.slice(0, 3).forEach((ln, li) => { const tw = ln.reduce((a, k) => a + k.ww, 0) + sp * (ln.length - 1); let xx = cx - tw / 2; const yy = y + (li - (L.length - 1) / 2) * size * 1.3; for (const k of ln) { const on = n === cur; g.fillStyle = on ? colours(st.M).acc : '#ffffff'; g.globalAlpha = n <= cur ? 1 : 0.62; g.fillText(k.w, xx, yy + size * 0.35); xx += k.ww + sp; n++; } });
+    g.restore();
+  }
+  function progress(g, st, t, ink) {
+    const { L, W } = st, x = L.pad, w = W - 2 * L.pad, y = L.bar; g.save(); g.fillStyle = ink; g.globalAlpha *= 0.22; g.fillRect(x, y, w, 4); g.globalAlpha /= 0.22; g.fillStyle = colours(st.M).acc === st.M.light && ink !== '#ffffff' ? st.M.accL : colours(st.M).acc; g.fillRect(x, y, w * clamp(t / st.dur, 0, 1), 4);
+    g.fillStyle = ink; for (const b of st.beats) if (b.kind === 'chapter' && b.t > 8) { g.globalAlpha = 0.5; g.fillRect(x + w * b.t / st.dur - 1.5, y - 5, 3, 14); } g.restore();
+  }
+  function passage(g, st, p, t) {   // the open Bible: a paper page that slides up over the picture
+    const k = Math.min(calm((t - p.a0) / 0.9), calm((p.a1 - t) / 0.5)), { L, W, H, M } = st, ink = M.inkL, acc = M.accL === '#0e2132' ? '#f06023' : M.accL; if (k <= 0.001) return;
+    g.save(); g.translate(0, (1 - k) * H * 1.02); g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, -14, W, 14); g.fillStyle = M.light; g.fillRect(0, 0, W, H);
+    header(g, st, ink, st.title); progress(g, st, t, ink);
+    const [x, y, , h] = L.page, wide = st.shape === 'wide'; let pg = 0; for (let i = 1; i < p.pt.length; i++) if (p.pt[i] <= t) pg = i;
+    const lines = p.pages[pg], body = lines.length * p.lh, top = y + Math.max(0, wide ? (h - p.top - body) / 2 : Math.min(160, (h - p.top - body) / 2)), pa = pg ? calm((t - p.pt[pg]) / 0.6) : 1;
+    g.fillStyle = acc; rr(g, x, top, 76, 76, 20); g.fill(); const I = K.iconImg('book-open', '#ffffff'); if (I) g.drawImage(I, x + 14, top + 14, 48, 48);
+    g.fillStyle = ink; g.font = `900 ${K.fitFont(g, p.ref, SANS, 900, L.page[2] - 250, 1, 58, 36).size}px ${SANS}`; g.textAlign = 'left'; g.fillText(p.ref, x + 100, top + 58); const rw = g.measureText(p.ref).width; if (p.tag) { g.globalAlpha = 0.55; g.font = `700 28px ${SANS}`; g.fillText(p.tag, x + 124 + rw, top + 56); g.globalAlpha = 1; }
+    let now = null; if (p.read) for (const ln of p.pages[pg]) for (const w of ln) if (w.t != null && w.t <= t) now = w;
+    g.font = `400 ${p.size}px ${SERIF}`;
+    lines.forEach((ln, i) => { const yy = top + p.top + i * p.lh + p.size * 0.5; for (const w of ln) {
+      const lit = !p.read || (w.t != null && w.t <= t); let a = lit ? 1 : 0.34;
+      if (lit && p.read) a = 0.34 + 0.66 * clamp((t - w.t) / 0.25, 0, 1);
+      if (w === now && t - w.t < 1.2) { g.globalAlpha = pa * 0.9; g.fillStyle = acc; rr(g, x + w.x, yy + p.size * 0.16, w.ww, 6, 3); g.fill(); }
+      if (w.n) { g.globalAlpha = pa; g.fillStyle = acc; g.font = `800 ${p.size * 0.42}px ${SANS}`; g.fillText(w.n, x + w.nx, yy - p.size * 0.3); g.font = `400 ${p.size}px ${SERIF}`; }
+      g.globalAlpha = pa * a; g.fillStyle = ink; g.fillText(w.w, x + w.x, yy);
+    } });
+    if (p.pages.length > 1) { g.globalAlpha = 0.6; g.font = `700 26px ${SANS}`; g.textAlign = 'right'; g.fillStyle = ink; g.fillText(`${pg + 1} / ${p.pages.length}`, x + L.page[2], top + 54); }
+    g.restore();
+  }
+  function titleCard(g, st, t) {
+    const { W, H, M } = st, wide = st.shape === 'wide', C = colours(M), a = calm(t / 0.9), acad = st.th.group === 'academy'; ground(g, st); header(g, st, '#ffffff', '');
+    const pw = wide ? 560 : 640, ph = wide ? 700 : 760, px = wide ? W - 96 - pw : 60, py = wide ? 210 : 260;
+    if (st.photo) { g.save(); g.globalAlpha = a; rr(g, px, py + (1 - a) * 30, pw, ph, 40); g.fillStyle = C.acc; g.fill(); g.clip(); const s = Math.max(pw / st.photo.width, ph / st.photo.height); g.drawImage(st.photo, px + (pw - st.photo.width * s) / 2, py + (1 - a) * 30, st.photo.width * s, st.photo.height * s); g.restore(); }
+    const x = wide ? 96 : 60, w = wide ? (st.photo ? W - pw - 300 : W - 192) : W - 120, f = K.fitFont(g, st.title || st.series || 'Bible lesson', SANS, 900, w, 4, wide ? 128 : 116, 56), lh = f.size * 1.06; let y = wide ? 540 - f.lines.length * lh / 2 : 1130;
+    g.save(); g.globalAlpha = a; g.fillStyle = C.acc; g.font = `italic 400 58px ${SERIF}`; g.fillText(fit(g, st.series && st.title ? st.series : acad ? 'Bible course' : 'Podcast', w), x, y - 24); g.restore();
+    f.lines.forEach((l, i) => { const k = calm((t - 0.2 - i * 0.14) / 0.8); g.save(); g.globalAlpha = k; g.fillStyle = '#ffffff'; g.font = `900 ${f.size}px ${SANS}`; g.fillText(l, x, y + f.size * 0.9 + i * lh + (1 - k) * 24); g.restore(); });
+    g.save(); g.globalAlpha = calm((t - 0.8) / 0.8); g.fillStyle = '#ffffff'; g.font = `700 40px ${SANS}`; g.fillText(st.host ? 'with ' + st.host : '', x, y + f.lines.length * lh + 80); g.restore();
+  }
+  function endCard(g, st, t) {
+    const { W, H, M, th } = st, C = colours(M), acad = th.group === 'academy', cta = Reel.CTA[th.group], cx = W / 2, a = calm(t / 0.8); ground(g, st); g.save(); g.globalAlpha = a; g.textAlign = 'center';
+    const im = K.img(th.logo === 'pod' ? 'podLogo' : 'acadBadge'), y = H / 2; if (im) { const h = 230; g.drawImage(im, cx - h * im.width / im.height / 2, y - 400, h * im.width / im.height, h); }
+    const head = acad ? 'Keep learning with us' : 'Listen to every episode', f = K.fitFont(g, head, SANS, 900, W - 160, 2, 100, 60); g.fillStyle = '#ffffff'; g.font = `900 ${f.size}px ${SANS}`; f.lines.forEach((l, i) => g.fillText(l, cx, y - 40 + i * f.size * 1.08)); let yy = y + 20 + (f.lines.length - 1) * f.size * 1.08;
+    g.font = `800 54px ${SANS}`; const uw = g.measureText(cta.url).width + 110; g.fillStyle = C.acc; rr(g, cx - uw / 2, yy, uw, 116, 58); g.fill(); g.fillStyle = C.acc === '#f06023' ? '#ffffff' : '#141414'; g.fillText(cta.url, cx, yy + 76); if (cta.spotify) K.spotify(g, cx - 235, yy + 150, 120);
+    g.restore();
+  }
+  function frame(g, st, t) {   // t: seconds into the talk; below 0 while an intro plays
+    g.save(); g.setTransform(g.canvas.width / st.W, 0, 0, g.canvas.height / st.H, 0, 0); g.globalAlpha = 1; g.textBaseline = 'alphabetic';
+    const early = st.off < 3, pi = at(st.ps, t, 'a0'), p = pi >= 0 && t < st.ps[pi].a1 ? st.ps[pi] : null;
+    if (t >= st.dur) endCard(g, st, t - st.dur);
+    else if (t < 0) titleCard(g, st, t + st.off);
+    else {
+      const i = at(st.beats, t, 't'), b = st.beats[i], cover = p && t - p.a0 > 0.95 && p.a1 - t > 0.55;
+      if (!cover) {
+        if (!b) titleCard(g, st, early ? t : t + st.off);
+        else {
+          const nx = st.beats[i + 1], since = t - b.t, out = nx ? clamp((nx.t - t) / 0.3, 0, 1) : 1; ground(g, st); header(g, st, '#ffffff', st.title);
+          g.save(); g.globalAlpha = Math.min(calm(since / 0.45), out); layer(g, st, Math.min(calm(since / 0.45), out), x => { picture(x, st, b, since); words(x, st, b, since); }); g.restore();
+          caption(g, st, t); progress(g, st, t, '#ffffff');
+        }
+      }
+      if (p) passage(g, st, p, t);
+    }
+    g.restore();
+  }
+  // draws a group at one opacity (only while it fades, so steady frames stay cheap)
+  let lay = null;
+  function layer(g, st, a, fn) {
+    if (a >= 0.999) { g.globalAlpha = 1; fn(g); return; } if (a <= 0.001) return;
+    lay ||= document.createElement('canvas'); if (lay.width !== g.canvas.width || lay.height !== g.canvas.height) { lay.width = g.canvas.width; lay.height = g.canvas.height; }
+    const x = lay.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, lay.width, lay.height); x.setTransform(g.getTransform()); x.save(); fn(x); x.restore(); g.globalAlpha = a; g.drawImage(lay, 0, 0, st.W, st.H);
+  }
+  async function ready(themeKey) { await Reel.ready(themeKey); await Promise.all([`400 60px ${SERIF}`, `italic 400 60px ${SERIF}`, '900 60px Montserrat', '700 40px Montserrat', '600 30px Montserrat'].map(f => document.fonts.load(f).catch(() => {}))); }
+
+  /* ---- sound: music bed under the voice, in a stream so the length does not matter ---- */
+  function bedMixer(bed, sr, level, voiceRms) {
+    const hop = Math.round(sr / 50), base = voiceRms / 0.18 * Math.pow(10, ({ low: -27, medium: -22, high: -17 }[level] || -22) / 20); let i0 = 0, g = 0, hold = 0;
+    return y => { const o = Float32Array.from(y); for (let i = 0; i < y.length; i += hop) { const e = Math.min(y.length, i + hop); let s = 0; for (let j = i; j < e; j++) s += y[j] * y[j]; if (Math.sqrt(s / (e - i)) > voiceRms * 0.25) hold = 20; else hold--; const tg = hold > 0 ? base : base * 1.7, g0 = g; g += (tg - g) * (tg < g ? 0.3 : 0.03); for (let j = i; j < e; j++, i0++) { const v = o[j] + bed[i0 % bed.length] * (g0 + (g - g0) * (j - i) / hop) * seam(i0 % bed.length, bed.length, sr); o[j] = v > 0.98 ? 0.98 : v < -0.98 ? -0.98 : v; } } return o; };
+  }
+  const seam = (i, n, sr) => Math.min(1, i / (sr * 1.5), (n - i) / (sr * 1.5));   // the bed breathes out and in where it repeats
+
+  /* ---- making the file: every frame is drawn and encoded as fast as the device can, without playing the talk through ---- */
+  let libs = null;
+  const script = src => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('The video maker could not load. Check the connection and try again.')); document.head.appendChild(s); });
+  const loadLibs = base => libs ||= script(base + 'video/mediabunny.min.js').catch(e => { libs = null; throw e; });
+  const can = () => typeof VideoEncoder !== 'undefined' && typeof VideoFrame !== 'undefined';
+  let mc = null; const breathe = () => new Promise(r => { mc ||= new MessageChannel(); mc.port1.onmessage = r; mc.port2.postMessage(0); });   // unlike timers, not slowed down when the tab is in the background
+  /* o: { st, sr, fps, height, base, sound(sink), file: { handle } | null, onProgress, signal } -> { blob, ext } */
+  async function create(o) {
+    if (!can()) throw new Error('This browser cannot make long videos. Use Chrome or Edge on a computer or Android, or Safari 16.4 or newer.');
+    await loadLibs(o.base); const MB = globalThis.Mediabunny, { st, fps } = o, k = o.height / Math.min(st.W, st.H), w = Math.round(st.W * k / 2) * 2, h = Math.round(st.H * k / 2) * 2, bitrate = o.height >= 1080 ? 2_600_000 : 1_400_000;
+    let vc = 'avc', ac = 'aac', ext = 'mp4'; if (!await MB.canEncodeVideo('avc', { width: w, height: h, bitrate })) { vc = 'vp9'; ac = 'opus'; ext = 'webm'; if (!await MB.canEncodeVideo('vp9', { width: w, height: h, bitrate })) throw new Error('This device has no video encoder the app can use. Try a computer with Chrome or Edge.'); }
+    if (ac === 'aac' && !await MB.canEncodeAudio('aac', { numberOfChannels: 1, sampleRate: o.sr, bitrate: 128000 })) { await script(o.base + 'video/mediabunny-aac-encoder.min.js'); globalThis.MediabunnyAacEncoder.registerAacEncoder(); }
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d', { alpha: false });
+    const wr = o.file ? await o.file.createWritable() : null, target = wr ? new MB.StreamTarget(wr, { chunked: true, chunkSize: 4 << 20 }) : new MB.BufferTarget();
+    const out = new MB.Output({ format: ext === 'mp4' ? new MB.Mp4OutputFormat({ fastStart: false }) : new MB.WebMOutputFormat(), target });
+    const vs = new MB.CanvasSource(cv, { codec: vc, bitrate, keyFrameInterval: 4, latencyMode: 'quality' }), as = new MB.AudioBufferSource({ codec: ac, bitrate: 128000 });
+    out.addVideoTrack(vs, { frameRate: fps }); out.addAudioTrack(as); await out.start();
+    const span = st.off + st.total, N = Math.ceil(span * fps); let vt = 0, at_ = 0, dead = false, err = null, wake = null; const stop = () => { if (o.signal && o.signal.aborted) throw Object.assign(new Error('Stopped.'), { name: 'AbortError' }); };
+    const put = async y => { for (let i = 0; i < y.length; i += o.sr) { while (at_ > vt + 2 && !dead) await new Promise(r => { wake = r; }); if (dead) throw new Error('stopped'); const c = y.subarray(i, Math.min(y.length, i + o.sr)), b = new AudioBuffer({ length: c.length, numberOfChannels: 1, sampleRate: o.sr }); b.copyToChannel(c, 0); at_ += c.length / o.sr; await as.add(b); } };
+    const sound = (async () => { await o.sound(put); const left = Math.floor((span - at_) * o.sr); if (left > 0) await put(new Float32Array(left)); as.close(); })().catch(e => { if (!dead) err = e; at_ = 1e9; });
+    try {
+      for (let i = 0; i < N; i++) {
+        if (err) throw err; stop(); vt = i / fps; frame(g, st, vt - st.off); await vs.add(vt, 1 / fps); if (wake) { const r = wake; wake = null; r(); }
+        while (at_ < vt - 1 && !err) await breathe();   // sound keeps up with the picture
+        if (i % 6 === 0) { o.onProgress && i % 24 === 0 && o.onProgress(vt / span); await breathe(); }
+      }
+      vt = 1e9; if (wake) { const r = wake; wake = null; r(); } vs.close(); await sound; if (err) throw err; await out.finalize();
+    } catch (e) { dead = true; if (wake) wake(); try { await out.cancel(); } catch (_) {} throw e; }
+    const type = ext === 'mp4' ? 'video/mp4' : 'video/webm'; return { ext, blob: wr ? new Blob([await o.file.getFile()], { type }) : new Blob([target.buffer], { type }) };
+  }
+  return { SIZES, TITLE, END, autoPlan, claudePlan, planText, textPlan, build, frame, ready, bedMixer, create, can, clock, secs, sentence, setPassage };
 })();
 
 </script>
@@ -3160,7 +3733,8 @@ function render(f) {
   </div>
   <div class="players" hidden><div><p>Before</p><audio controls preload="none"></audio></div><div><p>After</p><audio controls preload="none"></audio></div></div>
   <div class="tx"></div>
-  <div class="reel"></div>`;
+  <div class="reel"></div>
+  <div class="vid"></div>`;
   f.el.querySelector('h3').textContent = f.file.name;
   const q = id => f.el.querySelector('#' + f.id + id);
   q('-p').addEventListener('change', e => { f.key = e.target.value; f.done = false; render(f); });
@@ -3234,7 +3808,7 @@ async function polish(f) {
       f.mp3 = await encodeMp3(full, f.sr, p => { bar.style.width = (85 + p * 15).toFixed(1) + '%'; });
     }
     bar.style.width = '100%';
-    const S = r.stats;
+    const S = r.stats; f.mp3off = o.io && o.io.a ? (o.io.a.length - Math.min(o.io.ov, o.io.a.length >> 1)) / f.sr : 0;   // where the talk starts in the MP3
     st.innerHTML = `Done. ${fmt(S.before.dur)} → <b>${fmt(S.after.dur)}</b>${S.pausesCut ? ` (${S.pausesCut} long pauses shortened, ${fmt(S.secondsCut)} saved)` : ''}. Loudness ${S.after.lufs.toFixed(1)} LUFS, peak ${S.after.tp.toFixed(1)} dBTP.${S.full ? ` With intro and outro: <b>${fmt(S.full)}</b>.` : ''}`;
     const [a1, a2] = f.el.querySelectorAll('audio'); f.el.querySelector('.players').hidden = false;
     if (!a1.src) a1.src = URL.createObjectURL(f.file);
@@ -3632,6 +4206,132 @@ function reelPanel(f) {
   });
   if (f.T) txShow();
   renderPeople();
+  videoPanel(f, { src, getT, gloss, txShow });
+}
+
+/* ---------- full-length illustrated video ---------- */
+function videoPanel(f, { src, getT, gloss, txShow }) {
+  const V = f.el.querySelector('.vid'), id = f.id, S = f.vd ||= { passages: null, beats: [], sections: [], by: '' };
+  const kd = LS.get('cf-v-theme') || 'acad-navy';
+  V.innerHTML = `<details class="fold"${S.passages ? ' open' : ''}><summary><h3 style="margin:0">Full illustrated video <small>the whole recording, for Bible courses and YouTube</small></h3><span class="meta">Pictures, captions and Bible passages on screen</span></summary>
+  <p class="meta" style="margin:8px 0 0">The app writes down every word, finds each Bible passage you name, read or quote, and puts it on screen with the words lighting up as you say them. In between, it shows pictures and key points${sampler ? ' planned by Claude' : ''}. Polish the file first if you want the clean sound in the video.</p>
+  <div class="vform">
+    <div><label for="${id}-vt">Lesson title</label><input type="text" id="${id}-vt" maxlength="80"></div>
+    <div><label for="${id}-vs">Course or series</label><input type="text" id="${id}-vs" maxlength="60" placeholder="For example: Training of the Spirit"></div>
+    <div><label for="${id}-vf">Shape</label><select id="${id}-vf"><option value="wide">Wide 16:9 (YouTube, course site)</option><option value="tall">Tall 9:16 (phones)</option></select></div>
+    <div><label for="${id}-vth">Theme</label><select id="${id}-vth">${themeOpts()}</select></div>
+    <div><label for="${id}-vv">Bible version on screen</label><select id="${id}-vv"><option value="auto">Closest to what I read (KJV or BSB)</option><option value="kjv">King James Version</option><option value="bsb">Berean Standard Bible (modern English)</option></select></div>
+    <div><label for="${id}-vm">Background music</label><select id="${id}-vm"><option value="">None</option>${Object.entries(Reel.BEDS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
+  </div>
+  <div class="bar"><label class="row" style="margin:0"><input type="checkbox" id="${id}-vc" checked> Captions</label><label class="row" style="margin:0"><input type="checkbox" id="${id}-vp" checked> My photo on the title</label><button class="btn" id="${id}-vgo">Plan the video</button></div>
+  <div class="prog" hidden><i></i></div><div class="status" aria-live="polite"></div>
+  <div class="vout" hidden>
+    <div class="vstage"><canvas></canvas></div>
+    <div class="vbar"><button class="btn ghost" id="${id}-vpl">Play</button><input type="range" id="${id}-vsk" min="0" max="1" step="0.1" value="0" aria-label="Position in the video"><span id="${id}-vtm">0:00</span></div>
+    <audio hidden preload="metadata"></audio>
+    <h4>Bible passages</h4><p class="meta vnone" style="margin:0"></p>
+    <div class="vps"></div>
+    <div class="bar" style="margin-top:10px"><input type="text" id="${id}-vad" placeholder="John 15:5" aria-label="Passage to add" style="max-width:14em"><button class="btn ghost" id="${id}-vab">Add at <span class="vnow">0:00</span></button><span class="meta vam" aria-live="polite"></span></div>
+    <details style="margin-top:14px"><summary>Edit the pictures and key points</summary>
+      <p class="meta" style="margin:6px 0">One line each: time | kind | what | words. Kinds: chapter | Title · scene | picture | words · card | label | words · quote | | words · tags | icon | point, point · number | 40 | days · tiles | 3 a; 7 b | words · compare | 10 a; 20 b | verdict. Pictures: ${Reel.SCENES.join(', ')}.</p>
+      <textarea id="${id}-vtx" spellcheck="false" aria-label="Pictures and key points"></textarea></details>
+    <div class="bar"><label class="row" style="margin:0;gap:8px">Quality <select id="${id}-vq" style="width:auto"><option value="1080">1080p (best)</option><option value="720">720p (faster, smaller)</option></select></label>
+      <button class="btn pink" id="${id}-vmk">Create full video</button><button class="btn ghost" id="${id}-vst" hidden>Stop</button><button class="btn pink" id="${id}-vsv" hidden>Save video</button></div>
+    <div class="prog vprog" hidden><i></i></div><div class="status vstatus" aria-live="polite"></div>
+  </div></details>`;
+  const v = s => V.querySelector('#' + id + s), st = V.querySelector('.status'), prog = V.querySelector('.prog'), bar = prog.querySelector('i'), vs2 = V.querySelector('.vstatus'), vprog = V.querySelector('.vprog'), au = V.querySelector('audio'), cv = V.querySelector('.vstage canvas');
+  v('-vt').value = S.title ?? f.file.name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim(); v('-vs').value = S.series ?? (LS.get('cf-v-series') || ''); v('-vth').value = Reel.THEMES[kd] ? kd : 'acad-navy'; v('-vf').value = LS.get('cf-v-shape') || 'wide'; v('-vv').value = LS.get('cf-v-bible') || 'auto'; if (PHONE) v('-vq').value = '720';
+  const base = location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, ''), P = (m, p) => { prog.hidden = false; bar.style.width = (p * 100).toFixed(1) + '%'; st.textContent = m + '…'; };
+  const talk = () => src().x.length / f.sr;
+  let R = null, raf = 0, mine = null, making = false;                    // R: the built video, mine: which sound the player holds
+  const T0 = () => mine === 'polished' ? f.mp3off || 0 : 0;             // where the talk starts in the player's sound
+  function build(off = 0, tail = 0) {
+    const pl = Lesson.textPlan(v('-vtx').value), host = f.people[0] || {}, lines = f.TX && f.TX.T === f.T && f.TX.tidy ? f.TX.lines : Reel.transcriptLines(f.T, gloss());
+    return Lesson.build({ shape: v('-vf').value, themeKey: v('-vth').value, title: v('-vt').value.trim(), series: v('-vs').value.trim(), host: (host.name || '').trim(), photo: v('-vp').checked ? host.photo : null, dur: talk(), off, tail, beats: pl.beats, sections: pl.sections, passages: S.passages, version: v('-vv').value, lines, caps: v('-vc').checked });
+  }
+  const now = () => Math.max(0, au.currentTime - T0());
+  function draw() { if (!R) return; const t = now(); Lesson.frame(cv.getContext('2d'), R, Math.min(t, R.total - 0.1)); if (document.activeElement !== v('-vsk') || !au.paused) v('-vsk').value = t; v('-vtm').textContent = fmt(t) + ' / ' + fmt(talk()); V.querySelector('.vnow').textContent = Lesson.clock(t); }
+  const loop = () => { raf = 0; if (au.paused || !V.isConnected) return; draw(); raf = requestAnimationFrame(loop); };
+  async function refresh() {
+    if (!f.T || !S.passages) return; await Lesson.ready(v('-vth').value); const [w, h] = Lesson.SIZES[v('-vf').value]; if (cv.width !== w / 2 || cv.height !== h / 2) { cv.width = w / 2; cv.height = h / 2; } V.querySelector('.vstage').className = 'vstage ' + v('-vf').value;
+    const tag = src().tag; if (mine !== tag) { const b = tag === 'polished' ? f.mp3 || (f.long ? null : wavBlob(f.full || f.y, f.sr)) : f.file; if (au.src) URL.revokeObjectURL(au.src); if (b) au.src = URL.createObjectURL(b); mine = tag; }
+    R = build(); v('-vsk').max = talk().toFixed(1); draw();
+  }
+  const seek = t => { au.currentTime = Math.max(0, t) + T0(); draw(); };
+  v('-vpl').addEventListener('click', () => { if (au.paused) au.play().catch(() => { vs2.textContent = 'The sound could not play in this browser.'; }); else au.pause(); });
+  au.addEventListener('play', () => { v('-vpl').textContent = 'Pause'; if (!raf) raf = requestAnimationFrame(loop); }); au.addEventListener('pause', () => { v('-vpl').textContent = 'Play'; draw(); }); au.addEventListener('seeked', draw);
+  v('-vsk').addEventListener('input', () => seek(+v('-vsk').value)); cv.addEventListener('click', () => v('-vpl').click());
+  const HOW = { read: 'read aloud', quoted: 'quoted', named: 'mentioned', added: 'added' };
+  function list() {
+    const box = V.querySelector('.vps'), n = S.passages.length; box.innerHTML = '';
+    V.querySelector('.vnone').textContent = n ? `${n} found. Untick any you don't want, or correct a reference. To show another translation, type its words in “Own words”.` : 'No Bible passages were found. Add one below: move the slider to the moment, type the reference, and press Add.';
+    S.passages.forEach(p => {
+      const el = document.createElement('div'); el.className = 'vp'; el.innerHTML = '<input type="checkbox" aria-label="Show this passage"><button class="btn ghost vgo"></button><input type="text" aria-label="Reference"><span class="meta"></span><details><summary>Own words</summary><textarea aria-label="Own words for this passage" placeholder="Leave empty to use the version chosen above"></textarea></details>';
+      const [c, r, w] = [el.querySelector('input[type=checkbox]'), el.querySelector('input[type=text]'), el.querySelector('textarea')], go = el.querySelector('.vgo');
+      c.checked = p.on !== false; r.value = Bible.refName(p); w.value = p.own || ''; go.textContent = Lesson.clock(p.t); go.setAttribute('aria-label', 'Go to ' + Lesson.clock(p.t)); el.querySelector('.meta').textContent = HOW[p.how] || '';
+      c.addEventListener('change', () => { p.on = c.checked; refresh(); }); go.addEventListener('click', () => seek((p.named ?? p.t) + 1.5)); w.addEventListener('change', () => { p.own = w.value.trim(); refresh(); });
+      r.addEventListener('change', () => { const g = Bible.parseRef(r.value); if (!g || !g.v1) { r.value = Bible.refName(p); return; } if (g.b !== p.b || g.c !== p.c || g.v1 !== p.v1 || g.v2 !== p.v2) relocate(p, g); r.value = Bible.refName(p); el.querySelector('.meta').textContent = HOW[p.how] || ''; refresh(); });
+      box.appendChild(el);
+    });
+  }
+  // a corrected reference: follow the reading again with the new verses
+  function relocate(p, g) { const near = Bible.follow(f.T.words, g, p.t, Math.max(p.end, p.t + 30)); Object.assign(p, { best: null, tl: {}, how: 'added', named: undefined }, g, near || { t: p.t, end: p.t + 8 }); }
+  v('-vab').addEventListener('click', () => {
+    const m = V.querySelector('.vam'), g = Bible.parseRef(v('-vad').value); if (!g || !g.v1) { m.textContent = 'Type a book, chapter and verse, like John 15:5 or 1 Cor 3:1-3.'; return; }
+    const t = now(), p = { ...g, how: 'added', t, end: t + 8, best: null, tl: {} }, near = Bible.follow(f.T.words, g, t - 3, t + 90); if (near) Object.assign(p, near); S.passages.push(p); S.passages.sort((a, b) => a.t - b.t); v('-vad').value = ''; m.textContent = 'Added ' + Bible.refName(p) + '.'; list(); refresh();
+  });
+  v('-vgo').addEventListener('click', async () => {
+    v('-vgo').disabled = true; awake(true); au.pause();
+    try {
+      const T = await getT((m, p) => P(m, p * 0.75)); if (!T.words.length) throw Object.assign(new Error('No speech was found in this file.'), { plain: 1 });
+      P('Opening the Bible', 0.77); await Bible.load(base); P('Looking for Bible passages', 0.8); await tick(); await tick(); if (Bible.fixBooks(T.words)) { if (f.TX && !f.TX.tidy) f.TX = null; txRe(); }
+      let ps = Bible.find(T.words), plan = null;
+      if (sampler) {
+        try {
+          plan = await Lesson.claudePlan(sampler, T, ps, { host: f.people[0] && f.people[0].name, title: v('-vt').value, kind: Reel.THEMES[v('-vth').value].group, glossary: gloss().map(g => g.right).filter(Boolean), ideas: Reel.ideasText(IDEAS, T.segs.map(x => x.text).join(' '), 24), onProgress: (i, n) => P(`Claude is choosing pictures, part ${i + 1} of ${n}`, 0.82 + 0.12 * i / n) });
+          if (plan.fixes.length) { T.words = Reel.applyGlossary(Reel.applyFixes(T.words, plan.fixes), gloss()); if (f.TX && !f.TX.tidy) f.TX = null; txRe(); ps = Bible.find(T.words); }
+          for (const r of plan.refs) { if (ps.some(p => p.b === r.b && p.c === r.c && p.v1 <= r.v2 && p.v2 >= r.v1 && Math.abs(p.t - r.t) < 60)) continue; const near = Bible.follow(T.words, r, r.t - 10, r.t + 60), t = near ? near.t : r.t; if (!ps.some(p => t < p.end + 2 && t > p.t - 6)) ps.push({ ...r, how: 'quoted', end: r.t + 8, best: null, tl: {}, ...near }); }
+          ps.sort((a, b) => a.t - b.t);
+          if (plan.by && v('-vc').checked && !(f.TX && f.TX.T === T && f.TX.tidy)) {   // captions read much better with full stops and commas
+            const r = await Reel.claudePunctuate(sampler, Reel.transcriptLines(T, gloss()), gloss(), (d, n) => P(`Claude is adding punctuation to the captions, line ${Math.min(d + 1, n)} of ${n}`, 0.94 + 0.06 * d / Math.max(1, n)));
+            if (r.fixed) { f.TX = { T, lines: r.lines, tidy: true }; txRe(); }
+          }
+        } catch (e) { console.error(e); plan = null; }
+      }
+      if (!plan || !plan.by) S.by = sampler ? 'Claude was not available, so the app chose the pictures by itself.' : 'The app chose the pictures by itself' + (STANDALONE ? '; the Claude version of the app plans them better.' : '.');
+      else S.by = plan.by < plan.of ? `Claude planned ${plan.by} of ${plan.of} parts and the app did the rest.` : 'Claude planned the pictures.';
+      if (!plan || !plan.by) plan = { beats: Lesson.autoPlan(T, ps), sections: [] };
+      txRe(); S.passages = ps; v('-vtx').value = Lesson.planText(plan); S.text = v('-vtx').value; V.querySelector('.vout').hidden = false; prog.hidden = true;
+      st.textContent = `Ready: ${ps.length} Bible passage${ps.length === 1 ? '' : 's'} and ${plan.beats.length} pictures and key points. ${S.by} Check them below, then create the video.`; v('-vgo').textContent = 'Plan again'; list(); await refresh(); if (ps[0]) seek(Math.min(ps[0].named ?? ps[0].t, ps[0].t) + 2);
+    } catch (e) { prog.hidden = true; console.error(e); st.innerHTML = '<span class="err"></span>'; st.firstChild.textContent = e.plain ? e.message : /bible/.test(e.message) ? 'The Bible text could not load. Check the connection and try again.' : 'The speech model could not run here. Try the app on a computer, or close other tabs and try again.'; }
+    awake(false); v('-vgo').disabled = false;
+  });
+  const txRe = () => txShow();   // the Transcript section shows the same words
+  for (const [k, key] of [['-vth', 'cf-v-theme'], ['-vf', 'cf-v-shape'], ['-vv', 'cf-v-bible'], ['-vs', 'cf-v-series'], ['-vt', ''], ['-vc', ''], ['-vp', '']]) v(k).addEventListener('change', () => { if (key) LS.set(key, v(k).value.trim()); if (k === '-vt') S.title = v(k).value; if (k === '-vs') S.series = v(k).value; refresh(); });
+  v('-vtx').addEventListener('change', () => { S.text = v('-vtx').value; refresh(); });
+  V.querySelector('details').addEventListener('toggle', e => { if (e.target.open && mine && mine !== src().tag) stale(); });
+  const stale = () => { if (S.passages && f.Tsrc !== src().tag) { st.textContent = 'You polished the file after planning, so the times have moved. Press Plan again before creating the video.'; return true; } return false; };
+  let ctl = null;
+  v('-vst').addEventListener('click', () => ctl && ctl.abort());
+  v('-vmk').addEventListener('click', async () => {
+    if (making || stale()) { if (f.Tsrc !== src().tag) vs2.textContent = st.textContent; return; } making = true; ctl = new AbortController(); au.pause(); v('-vmk').disabled = true; v('-vgo').disabled = true; v('-vsv').hidden = true; v('-vst').hidden = false; vprog.hidden = false; vprog.querySelector('i').style.width = '0'; vs2.textContent = 'Starting…'; awake(true);
+    try {
+      const { x, sr } = src(), n = x.length, use = f.el.querySelector('#' + id + '-io'), io = use && use.checked ? await ioParts(sr).catch(() => null) : null, rd = (a, b) => x.read ? x.read(a, b) : x.subarray(a, b);
+      const off = io && io.a ? (io.a.length - Math.min(io.ov, io.a.length >> 1)) / sr : 0, tail = io && io.b ? (io.b.length - Math.min(io.ov, io.b.length >> 1)) / sr : 0;
+      let mix = null; const mu = v('-vm').value; if (mu) { vs2.textContent = 'Making the music…'; f.beds[mu] ||= await Reel.makeBed(mu, 100, sr); const m0 = Math.floor(n * 0.4), s = await rd(m0, Math.min(n, m0 + sr * 60)); let e = 0, c = 0; for (let i = 0; i + 441 < s.length; i += 441) { let k = 0; for (let j = 0; j < 441; j++) k += s[i + j] ** 2; k /= 441; if (k > 1e-4) { e += k; c++; } } mix = Lesson.bedMixer(f.beds[mu], sr, 'medium', Math.sqrt(e / Math.max(1, c)) || 0.1); }
+      const sound = async sink => { const j = joiner(sink, io, sr), blk = sr * 10; for (let i = 0; i < n; i += blk) { const y = Float32Array.from(await rd(i, Math.min(n, i + blk))); await j.push(mix ? mix(y) : y); } await j.end(); };
+      await Lesson.ready(v('-vth').value); const RR = build(off, tail), root = f.mem ? null : await opfsReady; let file = null; if (root) { if (f.vname) root.removeEntry(f.vname).catch(() => {}); f.vname = 'cf-vid-' + Date.now().toString(36); file = await root.getFileHandle(f.vname, { create: true }).catch(() => null); }
+      const t0 = Date.now(), keep = MOBILE ? 'Keep the screen on and this app open.' : 'You can use other tabs, but keep this one open.';
+      const out = await Lesson.create({ st: RR, sr, fps: 24, height: +v('-vq').value, base, sound, file, signal: ctl.signal, onProgress: p => { vprog.querySelector('i').style.width = (p * 100).toFixed(1) + '%'; const el = (Date.now() - t0) / 1000, left = p > 0.01 && el > 6 ? el / p - el : 0; vs2.textContent = `Making the video: ${Math.floor(p * 100)}%${left ? `, about ${left > 90 ? Math.round(left / 60) + ' minutes' : Math.round(left / 10) * 10 + 10 + ' seconds'} left` : ''}. ${keep}`; } });
+      f.vout = out; v('-vsv').hidden = false; vs2.textContent = `Done: ${fmt(RR.off + RR.total)} long, ${(out.blob.size / 1e6).toFixed(0)} MB ${out.ext.toUpperCase()}. Press Save video.`;
+    } catch (e) { if (e.name === 'AbortError') vs2.textContent = 'Stopped. Nothing was saved.'; else { console.error(e); vs2.innerHTML = '<span class="err"></span>'; vs2.firstChild.textContent = e.name === 'QuotaExceededError' ? 'The device ran out of storage for the video. Free some space, or choose 720p.' : e.message || 'The video could not be made.'; } }
+    making = false; awake(false); vprog.hidden = true; v('-vst').hidden = true; v('-vmk').disabled = v('-vgo').disabled = false;
+  });
+  v('-vsv').addEventListener('click', async () => {
+    try { const m = await saveFile((v('-vt').value.trim() || f.file.name.replace(/\.[^.]+$/, '')).replace(/[\\/:*?"<>|]+/g, ' ') + ' (video).' + f.vout.ext, f.vout.blob); if (m) vs2.textContent = m; }
+    catch (e) { vs2.textContent = e?.code === 'unavailable' ? NOSAVE : e?.code === 'too_large' ? 'The file is too large for this app to save. Create it again at 720p, or use the app in a browser on a computer.' : 'Could not save the video (' + (e?.code || 'error') + ').'; }
+  });
+  if (S.passages && f.T) { v('-vtx').value = S.text || ''; V.querySelector('.vout').hidden = false; list(); if (!stale()) refresh(); }
 }
 
 async function save(f) {
@@ -3646,7 +4346,7 @@ async function save(f) {
 <script>
 {
   const CORE = ['asr/sherpa-onnx-asr.js','asr/sherpa-onnx-vad.js','asr/sherpa-onnx-wasm-main-vad-asr.js','asr/sherpa-onnx-wasm-main-vad-asr.wasm',
-    ...[0,1,2,3,4,5].map(i => 'asr/model.part' + i + '.wasm'),'spk/ort.bundle.min.js','spk/ort-wasm-simd-threaded.wasm',...[0,1,2].map(i => 'spk/voice.part' + i + '.wasm')];
+    ...[0,1,2,3,4,5].map(i => 'asr/model.part' + i + '.wasm'),'spk/ort.bundle.min.js','spk/ort-wasm-simd-threaded.wasm',...[0,1,2].map(i => 'spk/voice.part' + i + '.wasm'),'bible/kjv.json','bible/bsb.json','video/mediabunny.min.js','video/mediabunny-aac-encoder.min.js'];
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').then(reg => {
       const upd = document.getElementById('upd');
@@ -3658,7 +4358,7 @@ async function save(f) {
     // offline models
     const box = document.getElementById('offl'), b = document.getElementById('offb'), s = document.getElementById('offs');
     box.hidden = false;
-    const check = async () => { try { const c = await caches.open('cf-models'); const have = await Promise.all(CORE.map(u => c.match(u))); if (have.every(Boolean)) { b.hidden = true; s.textContent = 'Reels are ready to make offline.'; } } catch (e) {} };
+    const check = async () => { try { const c = await caches.open('cf-models'); const have = await Promise.all(CORE.map(u => c.match(u))); if (have.every(Boolean)) { b.hidden = true; s.textContent = 'Reels and videos are ready to make offline.'; } } catch (e) {} };
     check();
     b.onclick = async () => {
       b.disabled = true; let got = 0;
