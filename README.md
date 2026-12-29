@@ -9,7 +9,7 @@ Clean up podcast audio (noise, long pauses, -16 LUFS loudness) make vertical hig
 - Android (Chrome): open the link, tap the menu, then **Install app**.
 - Computer (Chrome / Edge): click the install icon in the address bar.
 
-Polishing works offline after the first visit. Tap **Get reels ready for offline use** once (about 150 MB) to make reels and videos offline too.
+Polishing works offline after the first visit. Tap **Get reels and videos ready for offline use** once (about 150 MB) to make reels and videos offline too.
 
 ## Full illustrated video
 Open **Full illustrated video** under any file and press the plan button. The app writes down the words, finds each Bible passage that is named, read or quoted, and shows it word by word as it is said, with pictures, key points and captions in between. Check the passages and the plan, then create a wide (16:9) or tall (9:16) MP4. In this team version the app chooses the pictures by itself; the Claude version of the app plans them from the talk.
