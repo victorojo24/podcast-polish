@@ -276,15 +276,17 @@ ${P.map(s => `[${s.start.toFixed(1)}-${s.end.toFixed(1)}] ${s.text}`).join('\n')
   /* o: { st, sr, fps, height, base, sound(sink), file: { handle } | null, onProgress, signal } -> { blob, ext } */
   async function create(o) {
     if (!can()) throw new Error('This browser cannot make long videos. Use Chrome or Edge on a computer or Android, or Safari 16.4 or newer.');
-    await loadLibs(o.base); const MB = globalThis.Mediabunny, { st, fps } = o, k = o.height / Math.min(st.W, st.H), w = Math.round(st.W * k / 2) * 2, h = Math.round(st.H * k / 2) * 2, bitrate = o.height >= 1080 ? 2_600_000 : 1_400_000;
+    await loadLibs(o.base); const MB = globalThis.Mediabunny, { st, fps } = o, k = o.height / Math.min(st.W, st.H), w = Math.round(st.W * k / 2) * 2, h = Math.round(st.H * k / 2) * 2, bitrate = o.small ? 320_000 : o.height >= 1080 ? 2_600_000 : 1_000_000, abit = o.small ? 64000 : 128000;
     let vc = 'avc', ac = 'aac', ext = 'mp4'; if (!await MB.canEncodeVideo('avc', { width: w, height: h, bitrate })) { vc = 'vp9'; ac = 'opus'; ext = 'webm'; if (!await MB.canEncodeVideo('vp9', { width: w, height: h, bitrate })) throw new Error('This device has no video encoder the app can use. Try a computer with Chrome or Edge.'); }
-    if (ac === 'aac' && !await MB.canEncodeAudio('aac', { numberOfChannels: 1, sampleRate: o.sr, bitrate: 128000 })) { await script(o.base + 'video/mediabunny-aac-encoder.min.js'); globalThis.MediabunnyAacEncoder.registerAacEncoder(); }
+    if (ac === 'aac' && !await MB.canEncodeAudio('aac', { numberOfChannels: 1, sampleRate: o.sr, bitrate: abit })) { await script(o.base + 'video/mediabunny-aac-encoder.min.js'); globalThis.MediabunnyAacEncoder.registerAacEncoder(); }
     const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d', { alpha: false });
     const wr = o.file ? await o.file.createWritable() : null, target = wr ? new MB.StreamTarget(wr, { chunked: true, chunkSize: 4 << 20 }) : new MB.BufferTarget();
-    const out = new MB.Output({ format: ext === 'mp4' ? new MB.Mp4OutputFormat({ fastStart: false }) : new MB.WebMOutputFormat(), target });
-    const vs = new MB.CanvasSource(cv, { codec: vc, bitrate, keyFrameInterval: 4, latencyMode: 'quality' }), as = new MB.AudioBufferSource({ codec: ac, bitrate: 128000 });
-    out.addVideoTrack(vs, { frameRate: fps }); out.addAudioTrack(as); await out.start();
-    const span = st.off + st.total, N = Math.ceil(span * fps); let vt = 0, at_ = 0, dead = false, err = null, wake = null; const stop = () => { if (o.signal && o.signal.aborted) throw Object.assign(new Error('Stopped.'), { name: 'AbortError' }); };
+    const out = new MB.Output({ format: ext === 'mp4' ? new MB.Mp4OutputFormat({ fastStart: 'reserve' }) : new MB.WebMOutputFormat(), target });
+    const vs = new MB.CanvasSource(cv, { codec: vc, bitrate, keyFrameInterval: 4, latencyMode: 'quality' }), as = new MB.AudioBufferSource({ codec: ac, bitrate: abit });
+    const span = st.off + st.total, N = Math.ceil(span * fps);
+    // room for the index is kept at the front of the file, so phones and web players can start before the whole video has arrived
+    out.addVideoTrack(vs, { frameRate: fps, maximumPacketCount: N + 16 }); out.addAudioTrack(as, { maximumPacketCount: Math.ceil((span + 5) * o.sr / 960) + 64 }); await out.start();
+    let vt = 0, at_ = 0, dead = false, err = null, wake = null; const stop = () => { if (o.signal && o.signal.aborted) throw Object.assign(new Error('Stopped.'), { name: 'AbortError' }); };
     const put = async y => { for (let i = 0; i < y.length; i += o.sr) { while (at_ > vt + 2 && !dead) await new Promise(r => { wake = r; }); if (dead) throw new Error('stopped'); const c = y.subarray(i, Math.min(y.length, i + o.sr)), b = new AudioBuffer({ length: c.length, numberOfChannels: 1, sampleRate: o.sr }); b.copyToChannel(c, 0); at_ += c.length / o.sr; await as.add(b); } };
     const sound = (async () => { await o.sound(put); const left = Math.floor((span - at_) * o.sr); if (left > 0) await put(new Float32Array(left)); as.close(); })().catch(e => { if (!dead) err = e; at_ = 1e9; });
     try {

@@ -1234,7 +1234,7 @@ function videoPanel(f, { src, getT, gloss, txShow }) {
     <details style="margin-top:14px"><summary>Edit the pictures and key points</summary>
       <p class="meta" style="margin:6px 0">One line each: time | kind | what | words. Kinds: chapter | Title · scene | picture | words · card | label | words · quote | | words · tags | icon | point, point · number | 40 | days · tiles | 3 a; 7 b | words · compare | 10 a; 20 b | verdict. Pictures: ${Reel.SCENES.join(', ')}.</p>
       <textarea id="${id}-vtx" spellcheck="false" aria-label="Pictures and key points"></textarea></details>
-    <div class="bar"><label class="row" style="margin:0;gap:8px">Quality <select id="${id}-vq" style="width:auto"><option value="1080">1080p (best)</option><option value="720">720p (faster, smaller)</option></select></label>
+    <div class="bar"><label class="row" style="margin:0;gap:8px">Quality <select id="${id}-vq" style="width:auto"><option value="1080">1080p (best)</option><option value="720">720p (faster, smaller)</option><option value="small">720p small file (easy to share)</option></select></label>
       <button class="btn pink" id="${id}-vmk">Create full video</button><button class="btn ghost" id="${id}-vst" hidden>Stop</button><button class="btn pink" id="${id}-vsv" hidden>Save video</button></div>
     <div class="prog vprog" hidden><i></i></div><div class="status vstatus" aria-live="polite"></div>
   </div></details>`;
@@ -1310,6 +1310,7 @@ function videoPanel(f, { src, getT, gloss, txShow }) {
   v('-vtx').addEventListener('change', () => { S.text = v('-vtx').value; refresh(); });
   V.querySelector('details').addEventListener('toggle', e => { if (e.target.open && mine && mine !== src().tag) stale(); });
   const stale = () => { if (S.passages && f.Tsrc !== src().tag) { st.textContent = 'You polished the file after planning, so the times have moved. Press Plan again before creating the video.'; return true; } return false; };
+  if (MOBILE) v('-vq').value = '720';
   let ctl = null;
   v('-vst').addEventListener('click', () => ctl && ctl.abort());
   v('-vmk').addEventListener('click', async () => {
@@ -1321,7 +1322,7 @@ function videoPanel(f, { src, getT, gloss, txShow }) {
       const sound = async sink => { const j = joiner(sink, io, sr), blk = sr * 10; for (let i = 0; i < n; i += blk) { const y = Float32Array.from(await rd(i, Math.min(n, i + blk))); await j.push(mix ? mix(y) : y); } await j.end(); };
       await Lesson.ready(v('-vth').value); const RR = build(off, tail), root = f.mem ? null : await opfsReady; let file = null; if (root) { if (f.vname) root.removeEntry(f.vname).catch(() => {}); f.vname = 'cf-vid-' + Date.now().toString(36); file = await root.getFileHandle(f.vname, { create: true }).catch(() => null); }
       const t0 = Date.now(), keep = MOBILE ? 'Keep the screen on and this app open.' : 'You can use other tabs, but keep this one open.';
-      const out = await Lesson.create({ st: RR, sr, fps: 24, height: +v('-vq').value, base, sound, file, signal: ctl.signal, onProgress: p => { vprog.querySelector('i').style.width = (p * 100).toFixed(1) + '%'; const el = (Date.now() - t0) / 1000, left = p > 0.01 && el > 6 ? el / p - el : 0; vs2.textContent = `Making the video: ${Math.floor(p * 100)}%${left ? `, about ${left > 90 ? Math.round(left / 60) + ' minutes' : Math.round(left / 10) * 10 + 10 + ' seconds'} left` : ''}. ${keep}`; } });
+      const out = await Lesson.create({ st: RR, sr, fps: 24, height: +v('-vq').value || 720, small: v('-vq').value === 'small', base, sound, file, signal: ctl.signal, onProgress: p => { vprog.querySelector('i').style.width = (p * 100).toFixed(1) + '%'; const el = (Date.now() - t0) / 1000, left = p > 0.01 && el > 6 ? el / p - el : 0; vs2.textContent = `Making the video: ${Math.floor(p * 100)}%${left ? `, about ${left > 90 ? Math.round(left / 60) + ' minutes' : Math.round(left / 10) * 10 + 10 + ' seconds'} left` : ''}. ${keep}`; } });
       f.vout = out; v('-vsv').hidden = false; vs2.textContent = `Done: ${fmt(RR.off + RR.total)} long, ${(out.blob.size / 1e6).toFixed(0)} MB ${out.ext.toUpperCase()}. Press Save video.`;
     } catch (e) { if (e.name === 'AbortError') vs2.textContent = 'Stopped. Nothing was saved.'; else { console.error(e); vs2.innerHTML = '<span class="err"></span>'; vs2.firstChild.textContent = e.name === 'QuotaExceededError' ? 'The device ran out of storage for the video. Free some space, or choose 720p.' : e.message || 'The video could not be made.'; } }
     making = false; awake(false); vprog.hidden = true; v('-vst').hidden = true; v('-vmk').disabled = v('-vgo').disabled = false;
