@@ -14,34 +14,71 @@ const Lesson = (() => {
   const secs = t => { const p = String(t).trim().split(':').map(Number); return p.length && p.every(isFinite) ? p.reduce((a, b) => a * 60 + b, 0) : NaN; };
   const inPassage = (ps, t) => ps.some(p => p.on !== false && t >= (p.named !== undefined && p.t - p.named < 25 ? p.named : p.t) - 0.5 && t < p.end + 0.5);
 
-  /* ---- planning on the device: a picture every 8 to 14 seconds with the one word or phrase it stands for. The speech
-     model mishears some words, so whole sentences are not put on screen in large type unless Claude has read them ---- */
-  const PHRASES = ('HOLY SPIRIT|HOLY GHOST|QUIET TIME|NEW CREATION|NEW LIFE|ETERNAL LIFE|WORD OF GOD|SON OF GOD|KINGDOM OF GOD|LOVE OF GOD|GRACE OF GOD|WILL OF GOD|CHILD OF GOD|CHILDREN OF GOD|PEOPLE OF GOD|FRUIT OF THE SPIRIT|SOLID FOUNDATION|JESUS CHRIST|BODY OF CHRIST|LIVING WATER|GOOD NEWS|GOOD WORKS|GREAT COMMISSION|SPIRITUAL GROWTH|DAILY HABITS|GODLY HABITS|EARLY CHURCH|LOCAL CHURCH|GOOD SHEPHERD').split('|').map(p => p.split(' '));
-  function autoPlan(T, passages, from = 0, to = 1e9) {
-    const ws = T.words.filter(w => w.s >= from && w.s < to && !K.FILLER.has(w.w) && !inPassage(passages, w.s)), groups = []; let G = null;
-    for (const w of ws) { if (G && (w.s - G[0].s > 13 || (w.s - G[0].s > 8 && w.s - G[G.length - 1].e > 0.3) || w.s - G[G.length - 1].e > 4)) { groups.push(G); G = null; } (G ||= []).push(w); } if (G) groups.push(G);
-    const last = {}, beats = []; let prev = '';
-    for (const g of groups) {
-      const t = g[0].s; if (g.length < 4) continue; let best = null;
-      g.forEach((w, i) => { const b = K.bare(w.w); if (K.STOP.has(b) || b.length < 3) return; for (const [m, kind] of [[K.WORD2SCENE, 'scene'], [K.WORD2ICON, 'card']]) { const n = m[b]; if (!n) continue; const age = t - (last[kind + n] ?? -1e4), sc = Math.min(age, 240) / 60 + (kind === 'scene' ? 1.6 : 0) + (prev === kind + n ? -9 : 0); if (!best || sc > best.sc) best = { sc, kind, n, i }; } });
-      if (!best || best.sc <= 1.5) continue;   // nothing new to draw: the picture before stays
-      const at = p => { for (let i = Math.max(0, best.i - p.length + 1); i <= best.i; i++) if (p.every((x, k) => g[i + k] && K.bare(g[i + k].w) === x)) return true; return false; };
-      const ph = PHRASES.find(at), text = sentence((ph ? ph.join(' ') : g[best.i].w).toUpperCase());
-      last[best.kind + best.n] = t; prev = best.kind + best.n; beats.push(best.kind === 'scene' ? { t, kind: 'scene', a: best.n, b: text } : { t, kind: 'card', a: '', b: text, icon: best.n });
+  /* ---- planning on the device: a picture every 8 to 14 seconds, chosen from everything said in that stretch, with his own words beside it.
+     A picture is not used again until the others that suit the moment have had a turn ---- */
+  const bareW = w => K.bare(String(w).toUpperCase());
+  const counts = T => { const df = {}; for (const w of T.words) { const b = bareW(w.w); df[b] = (df[b] || 0) + 1; } return df; };
+  const ends = w => /[.?!]["”']?$/.test(w.d || ''), WEAK = new Set('THE A AN AND OR BUT SO OF TO IN ON FOR WITH AT BY FROM IS ARE WAS WERE BE THAT WHICH BECAUSE AS IF THEN YOUR MY OUR HIS THEIR HER ITS UM UH VERY JUST ALSO THIS THESE THOSE I YOU WE HE SHE THEY WHO WHAT WHEN WHERE CAN WILL WOULD NOT HAVE HAS HAD DO DOES'.split(' '));
+  // his own words around word i, 3 to 8 of them, from the sentence they sit in
+  function phrase(ws, i, L = 1) {
+    if (!ws[i]) return ''; if (!ws[i].d) return sentence(ws[i].w.toUpperCase());
+    let a = i, b = i; while (a > 0 && !ends(ws[a - 1]) && ws[a].s - ws[a - 1].e < 1.2 && i - a < 14) a--; while (b + 1 < ws.length && !ends(ws[b]) && ws[b + 1].s - ws[b].e < 1.2 && b - i < 14) b++;
+    const S = ws.slice(a, b + 1), k = i - a; let best = null;
+    for (let x = Math.max(0, k - 7); x <= k; x++) for (let y = Math.max(k, x + 1); y < Math.min(S.length, x + 8); y++) {
+      const n = y - x + 1, f = bareW(S[x].w), l = bareW(S[y].w), brk = q => /[,;:.?!]["”']?$/.test(q.d || ''); let v = -Math.abs(n - 5) * 0.4;
+      v += x === 0 || brk(S[x - 1]) ? 2.6 : WEAK.has(bareW(S[x - 1].w)) ? 0.6 : 0; v += y === S.length - 1 || brk(S[y]) ? 2.6 : WEAK.has(bareW(S[y + 1].w)) ? 0.8 : 0;
+      if (/^(AND|OR|BUT|SO|THAT|WHICH|BECAUSE|OF|UM|AS|IS|ARE|WAS|THEN|TO|KIND|LIKE)$/.test(f)) v -= 2.4; if (WEAK.has(l)) v -= 4; for (let q = x; q < y; q++) { if (brk(S[q])) v -= 1.6; const m = bareW(S[q].w); if (q > x) v -= /^(SO|BUT|BECAUSE|UM|LIKE)$/.test(m) ? 3 : /^(AND|OR|THAT|WHICH|HOW)$/.test(m) ? 0.9 : 0; }
+      const seen = S.slice(x, y + 1).map(w => bareW(w.w)).filter(w => !WEAK.has(w)); if (new Set(seen).size < seen.length) v -= 3; v += Math.min(seen.length, 4) * 0.5;
+      if (S[x].s - (x ? S[x - 1].e : S[x].s) > 0.35) v += 0.8; if (y + 1 < S.length && S[y + 1].s - S[y].e > 0.35) v += 0.8;
+      if (!best || v > best.v) best = { v, x, y };
     }
-    return beats;
+    if (!best || best.v < 2.2) return sentence(ws.slice(Math.max(0, i - L + 1), i + 1).map(w => bareW(w.w)).join(' ')); const t = S.slice(best.x, best.y + 1).map(w => w.d).join(' ').replace(/[,;:.]+$/, ''); return t.charAt(0).toUpperCase() + t.slice(1);
   }
+  // hands out pictures: the best fit that has not been on screen lately
+  function picker(T) {
+    const df = counts(T), used = new Map(), n = k => (used.get(k) || []).length;
+    const near = (k, t) => Math.min(...(used.get(k) || [-1e9]).map(x => Math.abs(x - t)));
+    return { used, note: (k, t) => { if (k) (used.get(k) || used.set(k, []).get(k)).push(t); }, near, n, df,
+      best(ws, t, min = 1.6, not = '') { let b = null; for (const m of K.matchPics(ws, df)) { if (m.n === not || near(m.n, t) < 300) continue; const sc = m.sc - n(m.n) * 1.6; if (sc >= min && (!b || sc > b.v)) b = { ...m, v: sc }; } return b; } };
+  }
+  function autoPlan(T, passages, from = 0, to = 1e9, P = picker(T)) {
+    const ws = T.words.filter(w => w.s >= from && w.s < to && !K.FILLER.has(bareW(w.w)) && !inPassage(passages, w.s)), groups = []; let G = null;
+    for (const w of ws) { const l = G && G[G.length - 1]; if (G && (w.s - G[0].s > 14 || (w.s - G[0].s > 7.5 && (ends(l) || (!l.d && w.s - l.e > 0.3))) || w.s - l.e > 4)) { groups.push(G); G = null; } (G ||= []).push(w); } if (G) groups.push(G);
+    const beats = []; let lastQuote = -99;
+    for (const g of groups) {
+      const t = g[0].s; if (g.length < 4) continue;
+      const bw = g.map(w => bareW(w.w)), m = P.best(bw, t);
+      if (m) { P.note(m.n, t); beats.push({ t: Math.max(t, Math.min(g[m.i].s - 2.5, t + 5)), kind: 'scene', a: m.n, b: phrase(g, m.i, m.L) }); continue; }
+      // nothing left that fits: show a whole short sentence of his instead of a picture that doesn't
+      if (t - lastQuote > 20 && g[0].d) { let a = 0; const S = []; g.forEach((w, i) => { if (ends(w)) { S.push(g.slice(a, i + 1)); a = i + 1; } }); const q = S.filter(x => x.length >= 5 && x.length <= 16 && !/^(OKAY|ALRIGHT|ALL|SO|YOU KNOW)$/.test(bareW(x[0].w))).sort((x, y) => y.filter(w => !K.STOP.has(bareW(w.w))).length - x.filter(w => !K.STOP.has(bareW(w.w))).length)[0]; if (q) { lastQuote = t; beats.push({ t: q[0].s, kind: 'quote', a: '', b: q.map(w => w.d).join(' ') }); } }
+    }
+    return beats.sort((a, b) => a.t - b.t);
+  }
+  // gives every point its own picture and swaps the ones that come round again too soon
+  function vary(beats, T, P = picker(T)) {
+    const words = (a, z) => T.words.filter(w => w.s >= a && w.s < z).map(w => bareW(w.w));
+    return beats.map((b, i) => {
+      if (!['scene', 'card', 'tags'].includes(b.kind)) return b; const own = b.kind === 'scene' ? b.a : b.pic || '', t = b.t, z = Math.min(beats[i + 1] ? beats[i + 1].t : t + 12, t + 14);
+      if (own && K.SC[own] && P.near(own, t) >= 300 && P.n(own) < 3) { P.note(own, t); return b; }
+      const said = String(b.kind === 'tags' ? b.b : b.a + ' ' + b.b).toUpperCase().split(/\s+/).map(bareW).filter(Boolean), m = P.best(b.kind === 'scene' ? String(b.b).toUpperCase().split(/\s+/).map(bareW).filter(Boolean) : said, t, 1.6, own) || P.best(words(t - 1, z), t, 1.6, own);
+      if (m) { P.note(m.n, t); return b.kind === 'scene' ? { ...b, a: m.n } : { ...b, pic: m.n }; }
+      return b.kind === 'scene' ? { ...b, kind: 'quote', a: '' } : { ...b, pic: '' };   // no other picture fits: the words fill the screen
+    });
+  }
+  // pictures that suit a moment, for the picker in the editor
+  const suggest = (T, t, z, text) => { const df = counts(T), o = []; for (const m of [...K.matchPics(String(text || '').toUpperCase().split(/\s+/).map(bareW).filter(Boolean), df), ...K.matchPics(T.words.filter(w => w.s >= t - 1 && w.s < z).map(w => bareW(w.w)), df)]) if (!o.includes(m.n)) o.push(m.n); return o.slice(0, 12); };
 
   /* ---- planning with Claude, about six minutes of the talk at a time ---- */
   const KINDS = ['scene', 'card', 'tags', 'number', 'tiles', 'compare', 'quote'];
   async function claudePlan(sample, T, passages, o = {}) {
+    const P0 = picker(T);
     const segs = T.segs.filter(s => s.text), parts = []; let cur = [];
     for (const s of segs) { if (cur.length && s.end - cur[0].start > 360) { parts.push(cur); cur = []; } cur.push(s); } if (cur.length) parts.push(cur);
     const out = { beats: [], sections: [], refs: [], fixes: [], by: 0, of: parts.length }; let sofar = '';
     for (let i = 0; i < parts.length; i++) {
       o.onProgress && o.onProgress(i, parts.length); const P = parts[i], a = P[0].start, z = P[P.length - 1].end, here = passages.filter(p => p.t < z && p.end > a);
       const prompt = `You are planning the pictures for a full-length teaching video by CharisFolks, a Christian ministry. The speaker is ${o.host || 'Victor Ojo'}. This is part ${i + 1} of ${parts.length} of ${o.kind === 'academy' ? 'a Bible course lesson' : 'a podcast episode'}${o.title ? ` called "${o.title}"` : ''}. The viewer hears the whole talk; you choose what is on screen while he speaks.
-Below is an automatic transcript with start and end times in seconds. It is uppercase, has no punctuation, and some words are misheard.${o.glossary && o.glossary.length ? ' Always spell these exactly like this: ' + o.glossary.join(', ') + '.' : ''}
+Below is an automatic transcript with start and end times in seconds. Some words are misheard.${o.glossary && o.glossary.length ? ' Always spell these exactly like this: ' + o.glossary.join(', ') + '.' : ''}
 
 Answer with JSON only:
 {"sections":[{"t":0,"title":"chapter title, 2 to 6 words"}],
@@ -50,26 +87,26 @@ Answer with JSON only:
  "fixes":[{"wrong":"EXACT MISHEARD WORDS","right":"Corrected Words"}]}
 "sections": 0 to 3 places where he moves to a new main point.${sofar ? ` Chapters so far: ${sofar}. Do not repeat them.` : ' Start with one at the first line.'}
 "beats": one every 8 to 15 seconds, timed to the moment the idea is said, in sentence case, using his own words and ideas only. Kinds:
-  scene: an illustrated picture. a = one of: ${Reel.SCENES.join(', ')}; b = the point in 3 to 8 words. Use a scene for at least half of the beats, the one that truly shows the idea, and do not use the same one twice within two minutes.
-  card: a = label of 1 to 3 words, b = the key point in 3 to 9 words
+  scene: an illustrated picture. a = one of: ${Reel.SCENES.join(', ')}; b = the point in 3 to 8 words. Use a scene for most beats. Pick the one that shows exactly what he is talking about at that moment (his example, object, action or Bible picture), not a general Christian symbol. Do not use a picture twice in one part.${P0.used.size ? ' Already used, so avoid them: ' + [...P0.used.keys()].join(', ') + '.' : ''}
+  card: a = label of 1 to 3 words, b = the key point in 3 to 9 words, pic = the picture from the list above that suits it
   quote: a = "", b = a memorable line he says, at most 14 words, in his words
-  tags: a = one icon from: ${Object.keys(Reel.ICONS).join(', ')}; b = 2 or 3 short points, comma separated
+  tags: a = "", b = 2 or 3 short points, comma separated, pic = a picture from the list
   number: a = a number he says, b = what it counts
   tiles: a = 2 or 3 items "value label; value label"
   compare: a = 2 or 3 items "number label; number label", b = a short verdict
 "refs": Bible passages he names, reads, quotes or clearly alludes to that are missing from the list below, with the time he does. Only ones you are sure of. The app shows the verse text itself, so never write out verse text.
-"fixes": misheard names, Bible words and ministry terms. Keep each short.
+"fixes": every place where the transcript is clearly misheard: names, Bible words, ministry terms and ordinary words. The captions are corrected from this list. "wrong" copies the misheard words exactly as they are written below, 2 to 7 words in a row, enough to be found only there. "right" is what he must have said. Never improve his grammar or rephrase him, and leave out anything you are not sure of.
 Passages the app already shows (plan no beats inside these times): ${here.length ? here.map(p => `${Bible.refName(p)} at ${p.t.toFixed(0)}-${p.end.toFixed(0)}`).join('; ') : 'none'}.
 ${o.ideas ? `\nHis recurring themes and the pictures that suit them. Prefer these when they fit:\n${o.ideas}\n` : ''}
 Transcript:
-${P.map(s => `[${s.start.toFixed(1)}-${s.end.toFixed(1)}] ${s.text}`).join('\n')}`;
+${P.map(s => `[${s.start.toFixed(1)}-${s.end.toFixed(1)}] ${s.say || s.text}`).join('\n')}`;
       let ok = false;
       for (let k = 0; k < 2 && !ok; k++) {
         try {
           const r = await sample.json(prompt, { modelTier: 'default' }), inside = x => x && isFinite(x.t) && x.t >= a - 2 && x.t <= z + 1;
-          const beats = (r.beats || []).filter(b => inside(b) && KINDS.includes(b.kind) && (b.kind !== 'scene' || K.SC[b.a])).map(b => ({ t: +b.t, kind: b.kind, a: String(b.a ?? '').slice(0, 90), b: String(b.b ?? '').slice(0, 120) }));
+          const beats = (r.beats || []).filter(b => inside(b) && KINDS.includes(b.kind) && (b.kind !== 'scene' || K.SC[b.a])).map(b => ({ t: +b.t, kind: b.kind, a: String(b.a ?? '').slice(0, 90), b: String(b.b ?? '').slice(0, 120), ...(K.SC[b.pic] ? { pic: b.pic } : {}) }));
           if (!beats.length) throw new Error('no beats');
-          out.beats.push(...beats); const S = (r.sections || []).filter(s => inside(s) && s.title).map(s => ({ t: +s.t, title: String(s.title).slice(0, 60) })); out.sections.push(...S); sofar += (sofar && S.length ? '; ' : '') + S.map(s => s.title).join('; ');
+          out.beats.push(...vary(beats, T, P0)); const S = (r.sections || []).filter(s => inside(s) && s.title).map(s => ({ t: +s.t, title: String(s.title).slice(0, 60) })); out.sections.push(...S); sofar += (sofar && S.length ? '; ' : '') + S.map(s => s.title).join('; ');
           for (const x of r.refs || []) { const g = inside(x) && Bible.parseRef(x.ref); if (g && g.v1) out.refs.push({ ...g, t: +x.t }); }
           out.fixes.push(...(r.fixes || []).filter(f => f && f.wrong && f.right)); out.by++; ok = true;
         } catch (e) {
@@ -77,19 +114,19 @@ ${P.map(s => `[${s.start.toFixed(1)}-${s.end.toFixed(1)}] ${s.text}`).join('\n')
           if (k === 0) await new Promise(r => setTimeout(r, e && e.code === 'rate_limited' ? 8000 : 1200));
         }
       }
-      if (!ok) out.beats.push(...autoPlan(T, passages, a, z + 0.1));   // this part is planned on the device instead
+      if (!ok) out.beats.push(...autoPlan(T, passages, a, z + 0.1, P0));   // this part is planned on the device instead
     }
     out.beats.sort((x, y) => x.t - y.t); out.sections.sort((x, y) => x.t - y.t); return out;
   }
 
   /* ---- the plan as text a person can edit ---- */
-  const planText = p => [...p.sections.map(s => ({ t: s.t, l: `chapter | ${s.title}` })), ...p.beats.map(b => ({ t: b.t, l: `${b.kind} | ${b.kind === 'card' && b.icon && !b.a ? 'icon ' + b.icon : b.a} | ${b.b}` }))].sort((a, b) => a.t - b.t).map(x => `${clock(x.t)} | ${x.l}`).join('\n');
+  const planText = p => [...p.sections.map(s => ({ t: s.t, l: `chapter | ${s.title}` })), ...p.beats.map(b => ({ t: b.t, l: `${b.kind} | ${b.kind === 'card' && b.icon && !b.a ? 'icon ' + b.icon : b.a} | ${b.b}${b.pic ? ' | #' + b.pic : ''}` }))].sort((a, b) => a.t - b.t).map(x => `${clock(x.t)} | ${x.l}`).join('\n');
   function textPlan(text) {
     const beats = [], sections = [];
     for (const line of String(text).split('\n')) {
       const p = line.split('|').map(s => s.trim()), t = secs(p[0]); if (p.length < 3 || !isFinite(t)) continue; const k = p[1].toLowerCase();
       if (k === 'chapter' || k === 'section') sections.push({ t, title: p[2] });
-      else if (KINDS.includes(k)) { const m = /^icon (\S+)$/.exec(p[2] || ''); beats.push({ t, kind: k, a: m ? '' : p[2] || '', b: p.slice(3).join(' | '), ...(m ? { icon: m[1] } : {}) }); }
+      else if (KINDS.includes(k)) { const m = /^icon (\S+)$/.exec(p[2] || ''), l = p[p.length - 1], pic = p.length > 4 && l[0] === '#' && K.SC[l.slice(1)] ? l.slice(1) : ''; beats.push({ t, kind: k, a: m ? '' : p[2] || '', b: p.slice(3, pic ? -1 : undefined).join(' | '), ...(m ? { icon: m[1] } : {}), ...(pic ? { pic } : {}) }); }
     }
     return { beats: beats.sort((a, b) => a.t - b.t), sections: sections.sort((a, b) => a.t - b.t) };
   }
@@ -118,10 +155,18 @@ ${P.map(s => `[${s.start.toFixed(1)}-${s.end.toFixed(1)}] ${s.text}`).join('\n')
     let n = pages.length; if (!read) n = Math.max(1, Math.min(n, 2)); else { while (n > 1 && pt[n - 1] > a1 - 1.5) n--; }
     return { ref: Bible.refName(p), v, tag: p.own ? '' : Bible.VERS[v].short, a0, a1, read, size, lh, top, pages: pages.slice(0, n), pt: pt.slice(0, n) };
   }
+  // words of an edited line: the ones that were not changed keep the moment they are said, new ones share the time between
+  function align(old, text, s, e) {
+    const tk = String(text).split(/\s+/).filter(Boolean), A = old.map(w => bareW(w.w)), B = tk.map(bareW), n = A.length, m = B.length, D = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) D[i][j] = A[i] === B[j] ? D[i + 1][j + 1] + 1 : Math.max(D[i + 1][j], D[i][j + 1]);
+    const t = Array(m).fill(null); for (let i = 0, j = 0; i < n && j < m;) { if (A[i] === B[j]) t[j++] = old[i++].s; else if (n === m && D[i + 1][j + 1] === D[i][j]) t[j++] = old[i++].s; else if (D[i + 1][j] >= D[i][j + 1]) i++; else j++; }
+    for (let j = 0; j < m; j++) if (t[j] == null) { let k = j; while (k < m && t[k] == null) k++; const a = j ? t[j - 1] : s, z = k < m ? t[k] : Math.max(e - 0.2, a), c = k - j + (j ? 1 : 0); for (let q = j; q < k; q++) t[q] = a + (z - a) * (q - j + (j ? 1 : 0)) / Math.max(1, c + (k < m ? 0 : 1)); j = k; }
+    return tk.map((w, j) => ({ w: w.toUpperCase(), d: w, s: t[j], e: j + 1 < m ? t[j + 1] : e }));
+  }
   function captions(lines, max) {
     const out = []; for (const L of lines) {
       const tk = L.text.split(' ').filter(Boolean), same = L.words && tk.length === L.words.length;
-      const w = tk.map((x, i) => ({ w: x, t: same ? L.words[i].s : L.s + (L.e - L.s) * i / tk.length })).filter(x => !K.FILLER.has(K.bare(x.w).toUpperCase())); let cur = [];
+      const w = tk.map((x, i) => ({ w: x, t: same ? L.words[i].s : L.s + (L.e - L.s) * i / tk.length })).filter(x => !K.FILLER.has(bareW(x.w))); let cur = [];
       if (w[0] && /^[A-Z]/.test(tk[0])) w[0].w = w[0].w.charAt(0).toUpperCase() + w[0].w.slice(1);
       w.forEach((x, i) => { const len = cur.reduce((a, y) => a + y.w.length + 1, 0), gap = i && w[i].t - w[i - 1].t; if (cur.length && (len + x.w.length > max || gap > 1.6 || (len > max * 0.55 && /[.?!;:,]$/.test(w[i - 1].w)))) { out.push(cur); cur = []; } cur.push(x); }); if (cur.length) out.push(cur);
     }
@@ -162,8 +207,10 @@ ${P.map(s => `[${s.start.toFixed(1)}-${s.end.toFixed(1)}] ${s.text}`).join('\n')
   }
   function fit(g, s, w) { if (g.measureText(s).width <= w) return s; while (s.length > 3 && g.measureText(s + '…').width > w) s = s.slice(0, -1); return s.trim() + '…'; }
   const colours = (M) => { const C = { ink: '#ffffff', acc: M.accD, light: '#ffffff', soft: M.light }; if (C.acc === '#0e2132') C.acc = M.light; return C; };
+  const plain = b => b.kind === 'quote' || (b.kind === 'card' && !b.pic && !b.icon) || (b.kind === 'scene' && !K.SC[b.a]) || (b.kind === 'chapter' && !b.sc);   // words only, across the whole screen
   function picture(g, st, b, since) {
-    const [x, y, w, h] = st.L.pic, C = colours(st.M), p = calm(since / 1.1); let name = b.kind === 'scene' ? b.a : b.kind === 'chapter' ? b.sc : '';
+    const [x, y, w, h] = st.L.pic, C = colours(st.M), p = calm(since / 1.1); let name = b.kind === 'scene' ? b.a : b.kind === 'chapter' ? b.sc : b.pic || '';
+    if (plain(b)) return;
     g.save(); rr(g, x, y, w, h, 36); g.fillStyle = 'rgba(255,255,255,.09)'; g.fill(); g.clip(); g.translate(x + w / 2, y + h / 2);
     if (name && K.SC[name]) { const s = Math.min(w / 944, h / 640); g.scale(s, s); g.lineCap = g.lineJoin = 'round'; try { K.SC[name](g, w / s, h / s, p, since, C); } catch (e) {} }
     else if (b.kind === 'tiles' || b.kind === 'compare') { const s = w / 1080; g.scale(s, s); g.translate(-540, -1080 + (b.kind === 'compare' ? -30 : 0)); K.visual(g, st, { ...b, b: b.kind === 'compare' ? '' : b.b, t: 0 }, since, true, st.M); }
@@ -171,14 +218,17 @@ ${P.map(s => `[${s.start.toFixed(1)}-${s.end.toFixed(1)}] ${s.text}`).join('\n')
     else { const n = b.kind === 'tags' ? b.a : b.icon, ic = Reel.ICONS[n] ? n : b.kind === 'quote' ? 'message-circle' : 'book-open', r = 170; K.glow(g, 0, 0, 420, C.acc, 0.3 * p); for (let i = 0; i < 3; i++) { g.globalAlpha = 0.16 * p; g.strokeStyle = C.acc; g.lineWidth = 3; g.beginPath(); g.arc(0, 0, r + 46 + i * 46 + Math.sin(since * 0.8 + i) * 7, 0, 7); g.stroke(); } g.globalAlpha = p; g.fillStyle = st.M.accD === '#0e2132' ? '#0e2132' : C.acc; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill(); const I = K.iconImg(ic, st.M.accD === '#ffe08a' ? '#141414' : '#ffffff'); if (I) g.drawImage(I, -95, -95, 190, 190); }
     g.restore();
   }
+  function thumb(c, name, themeKey) { const g = c.getContext('2d'), M = K.MOTION[themeKey], s = c.width / 944, C = colours(M); g.fillStyle = M.dark[0]; g.fillRect(0, 0, c.width, c.height); g.save(); g.translate(c.width / 2, c.height / 2); g.scale(s, s); g.lineCap = g.lineJoin = 'round'; try { K.SC[name](g, 944, 630, 1, 6, C); } catch (e) {} g.restore(); }
+  const search = q => { const ws = q.toUpperCase().split(/\s+/).map(bareW).filter(Boolean), l = q.toLowerCase(), o = K.matchPics(ws, {}).map(m => m.n); for (const n of Reel.SCENES) if (n.replace(/-/g, ' ').includes(l) && !o.includes(n)) o.push(n); return o; };
   function words(g, st, b, since) {
-    const [x, y, w, h] = st.L.txt, C = colours(st.M), wide = st.shape === 'wide', a = calm(since / 0.8); g.save(); g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    const full = plain(b), [x, y, w, h] = full ? (st.shape === 'wide' ? [150, 168, 1620, 640] : [60, 420, 960, 900]) : st.L.txt, C = colours(st.M), wide = st.shape === 'wide', a = calm(since / 0.8); g.save(); g.textAlign = 'left'; g.textBaseline = 'alphabetic';
     let label = b.kind === 'chapter' ? 'Part ' + b.no : b.kind === 'card' ? sentence(b.a) : '', text = sentence(b.b), list = null;
     if (b.kind === 'tags') { list = b.b.split(',').map(s => sentence(s.trim())).filter(Boolean).slice(0, 3); text = ''; }
     if (b.kind === 'tiles') text = b.b ? sentence(b.b) : '';
     if (b.kind === 'quote') text = '“' + text.replace(/[“”"]/g, '') + '”';
-    const serif = b.kind === 'quote' || b.kind === 'chapter', fam = SANS, wt = serif ? '700' : '900', f = text ? K.fitFont(g, text, fam, wt, w, wide ? 5 : 4, st.L.big, 44) : { size: 60, lines: [] }, lh = f.size * 1.1;
+    const serif = b.kind === 'quote' || b.kind === 'chapter', fam = SANS, wt = serif ? '700' : '900', f = text ? K.fitFont(g, text, fam, wt, w, wide ? 5 : full ? 8 : 4, full ? st.L.big * 1.12 : st.L.big, 44) : { size: 60, lines: [] }, lh = f.size * 1.1;
     const LH = label ? 62 : 0, tot = LH + (list ? list.length * 104 : f.lines.length * lh); let yy = wide ? y + (h - tot) / 2 : y + Math.max(0, (h - tot) / 2);
+    if (full) { g.globalAlpha = a; g.fillStyle = C.acc; rr(g, x, yy - 54, 150 * a, 12, 6); g.fill(); }
     if (label) { g.globalAlpha = a; g.fillStyle = C.acc; g.font = `800 34px ${SANS}`; g.fillText(label, x, yy + 34); yy += LH; }
     if (list) list.forEach((s, i) => { const k = calm((since - 0.3 - i * 0.6) / 0.7); if (k <= 0) return; g.globalAlpha = k; g.fillStyle = C.acc; g.beginPath(); g.arc(x + 12 + (1 - k) * 20, yy + 48 + i * 104, 12, 0, 7); g.fill(); g.fillStyle = '#ffffff'; g.font = `800 ${K.fitFont(g, s, SANS, 800, w - 60, 1, 56, 34).size}px ${SANS}`; g.fillText(s, x + 48 + (1 - k) * 20, yy + 66 + i * 104); });
     else f.lines.forEach((l, i) => { const k = calm((since - 0.12 - i * 0.12) / 0.8); g.globalAlpha = k; g.fillStyle = '#ffffff'; g.font = `${wt} ${f.size}px ${fam}`; g.fillText(l, x, yy + f.size * 0.82 + i * lh + (1 - k) * 22); });
@@ -303,5 +353,5 @@ ${P.map(s => `[${s.start.toFixed(1)}-${s.end.toFixed(1)}] ${s.text}`).join('\n')
     } catch (e) { dead = true; if (wake) wake(); try { await out.cancel(); } catch (_) {} throw e; }
     const type = ext === 'mp4' ? 'video/mp4' : 'video/webm'; return { ext, blob: wr ? new Blob([await o.file.getFile()], { type }) : new Blob([target.buffer], { type }), secs: span };
   }
-  return { SIZES, TITLE, END, autoPlan, claudePlan, planText, textPlan, build, frame, ready, bedMixer, create, can, clock, secs, sentence, setPassage };
+  return { SIZES, TITLE, END, autoPlan, vary, suggest, align, thumb, search, KINDS, claudePlan, planText, textPlan, build, frame, ready, bedMixer, create, can, clock, secs, sentence, setPassage };
 })();

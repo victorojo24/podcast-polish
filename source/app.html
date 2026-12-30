@@ -117,6 +117,13 @@ html{-webkit-text-size-adjust:100%;touch-action:manipulation}
 .vform{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16em),1fr));gap:10px 14px;margin-top:14px}.vform label{font-size:13px;color:var(--soft)}
 .vid input[type=text],.vid textarea{font:16px Inter;padding:9px 10px;border-radius:8px;border:1.5px solid var(--ink);background:var(--panel);color:var(--ink);width:100%}.vid textarea{min-height:80px;font-size:15px}.vid textarea[id]{min-height:260px;font:14px/1.5 ui-monospace,monospace}
 .vstage{margin-top:14px;border-radius:14px;overflow:hidden;background:#0E2132;aspect-ratio:16/9}.vstage.tall{aspect-ratio:9/16;max-width:320px;margin-inline:auto}.vstage canvas{width:100%;height:100%;display:block;cursor:pointer}
+.vlist{max-height:min(460px,65vh);overflow:auto;border:1px solid var(--line);border-radius:12px;margin-top:10px;overscroll-behavior:contain}
+.vc,.vb{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:start;padding:8px 10px;border-bottom:1px solid var(--line)}.vc.on,.vb.on{background:color-mix(in srgb,var(--pink) 14%,transparent)}
+.vc .btn,.vb .btn{padding:8px 10px;min-width:4.4em;min-height:40px;font-variant-numeric:tabular-nums}.vid .vc textarea{min-height:42px;field-sizing:content;resize:vertical;font-size:16px;border-color:var(--line)}.vid .vb input[type=text]{border-color:var(--line)}
+.vb{grid-template-columns:auto 108px minmax(0,1fr) auto;align-items:center}.vb .flds{display:grid;gap:6px}.vthumb{width:108px;height:72px;padding:0;border:2px solid transparent;border-radius:10px;overflow:hidden;background:#0E2132;color:#fff;font:600 12px Inter;cursor:pointer;display:grid;place-items:center}.vthumb canvas{width:100%;height:100%;display:block}.vthumb:hover,.vthumb:focus-visible,.vthumb.on{border-color:var(--pink)}
+.vpick{grid-column:1/-1;border-top:1px solid var(--line);padding-top:10px}.vgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:10px;max-height:330px;overflow:auto;margin-top:8px}.vgrid figure{margin:0;text-align:center;font-size:12px;color:var(--soft)}
+.vfix{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}.vfix input[type=text]{width:auto;flex:1 1 11em}
+@media(max-width:600px){.vb{grid-template-columns:auto 108px auto}.vb .flds{grid-column:1/-1;grid-row:2}}
 .vbar{display:flex;gap:12px;align-items:center;margin-top:10px}.vbar input{flex:1}.vbar span{font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .vp{display:grid;grid-template-columns:auto auto minmax(0,14em) auto minmax(0,1fr);gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.vp .btn{padding:8px 12px}.vp details[open]{grid-column:1/-1}.vp summary{font-size:14px;cursor:pointer;min-height:32px;display:flex;align-items:center}
 @media(max-width:600px){.vp{grid-template-columns:auto auto minmax(0,1fr)}.vp .meta{grid-column:2/3}.vp details{grid-column:3/-1}}
@@ -137,7 +144,7 @@ html{-webkit-text-size-adjust:100%;touch-action:manipulation}
     </label>
   </div>
   <div class="bar"><button class="btn pink" id="all" disabled>Polish all files</button><span class="meta" id="libnote"></span></div>
-  <p class="mnote" id="offl" hidden><button class="btn ghost" id="offb">Get reels and videos ready for offline use</button> <span id="offs">Downloads the speech and voice models once and the Bible text once (about 150 MB), so reels and videos can be made without internet.</span></p>
+  <p class="mnote" id="offl" hidden><button class="btn ghost" id="offb">Get reels and videos ready for offline use</button> <span id="offs">Downloads the speech and voice models once and the Bible text once (150 to 190 MB), so reels and videos can be made without internet.</span></p>
   <div class="io"><b>Intro and outro</b> <span class="meta">optional, added to every polished MP3</span>
     <div class="iogrid">
       <div><label class="btn ghost" for="io-intro">Choose intro</label><input type="file" id="io-intro" accept="audio/*,.mp3,.wav,.m4a" hidden> <span id="io-intron">None</span> <button class="btn ghost x" id="io-introx" hidden aria-label="Remove intro">Remove</button></div>
@@ -204,6 +211,7 @@ let downloads = null, sampler = null;
 const STANDALONE = !!window.CF_STANDALONE;                       // the installable home-screen build
 const UA = navigator.userAgent, TOUCH = matchMedia('(pointer:coarse)').matches;
 const MOBILE = /iPhone|iPad|iPod|Android/i.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
+const asrKind = () => LS.get('cf-asr') || (MOBILE ? 'small' : 'best');
 const PHONE = MOBILE && Math.min(screen.width, screen.height) < 600;
 // Phones and tablets work at 32 kHz: same sound for speech (and for M4A/AAC files, which stop at 16 kHz anyway), about 30% less memory.
 const WORK_SR = MOBILE ? 32000 : 44100;
@@ -898,7 +906,7 @@ function reelPanel(f) {
     const { x, sr, tag } = src(); if (f.T && f.Tsrc === tag) return f.T;
     if (f.Tp && f.Tptag === tag) { prog('Already writing down the words', 0.5); return f.Tp; }
     f.Tptag = tag;
-    f.Tp = Reel.transcribe(x, sr, prog).then(T => { f.Tp = null; if (f.T !== T) { f.V = null; f.tov = {}; } T.words = Reel.applyGlossary(T.words, gloss()); f.T = T; f.Tsrc = tag; return T; }, e => { f.Tp = null; throw e; });
+    f.Tp = Reel.transcribe(x, sr, prog, asrKind()).then(T => { f.Tp = null; if (f.T !== T) { f.V = null; f.tov = {}; } T.words = Reel.applyGlossary(T.words, gloss()); f.T = T; f.Tsrc = tag; return T; }, e => { f.Tp = null; throw e; });
     return f.Tp;
   };
   const ensureClip = async () => { if (!f.long) return; const s = +q('-rst').value, e = Math.max(s + 3, +q('-ren').value); await src().x.ensure(s * f.sr, e * f.sr); };
@@ -1148,7 +1156,7 @@ function reelPanel(f) {
     <div class="tout" hidden>
       <textarea id="${id}-ttx" readonly style="width:100%;min-height:240px;margin-top:8px;font:15px/1.5 Inter;padding:10px;border-radius:8px;border:1.5px solid var(--ink);background:var(--panel);color:var(--ink)"></textarea>
       <div class="bar" style="margin-top:8px"><button class="btn ghost" id="${id}-tsv">Save text (.txt)</button><button class="btn ghost" id="${id}-tsr">Save captions (.srt)</button><button class="btn ghost" id="${id}-tvt">Save captions (.vtt)</button><button class="btn ghost" id="${id}-tcp">Copy text</button></div>
-      <p class="meta" style="margin:6px 0 0">.srt and .vtt are caption files for YouTube, Spotify for Creators, Facebook or a video editor. Words the app keeps mishearing can be added to “Always spell these” under Highlight reels, then transcribe again.</p>
+      <p class="meta" style="margin:6px 0 0">.srt and .vtt are caption files for YouTube, Spotify for Creators, Facebook or a video editor. Words the app keeps mishearing can be added to “Always spell these” under Highlight reels, then transcribe again. To correct the words by hand, use Captions under Full illustrated video.</p>
     </div></details>`;
   const xq = s => X.querySelector('#' + id + s), xst = X.querySelector('.status'), xprog = X.querySelector('.prog'), xbar = xprog.querySelector('i');
   let xbusy = false;
@@ -1158,6 +1166,7 @@ function reelPanel(f) {
   function txShow() {
     if (!f.T) return;
     if (!f.TX || f.TX.T !== f.T) f.TX = { T: f.T, lines: Reel.transcriptLines(f.T, gloss()), tidy: false };
+    X.querySelector('textarea').placeholder = '';
     xq('-ttx').value = Reel.transcriptText(f.TX.lines);
     X.querySelector('.tout').hidden = false; xq('-tgo').textContent = 'Transcribe again';
     xq('-tcl').hidden = xq('-tid').hidden = !sampler;
@@ -1221,35 +1230,43 @@ function videoPanel(f, { src, getT, gloss, txShow }) {
     <div><label for="${id}-vf">Shape</label><select id="${id}-vf"><option value="wide">Wide 16:9 (YouTube, course site)</option><option value="tall">Tall 9:16 (phones)</option></select></div>
     <div><label for="${id}-vth">Theme</label><select id="${id}-vth">${themeOpts()}</select></div>
     <div><label for="${id}-vv">Bible version on screen</label><select id="${id}-vv"><option value="auto">Closest to what I read (KJV or BSB)</option><option value="kjv">King James Version</option><option value="bsb">Berean Standard Bible (modern English)</option></select></div>
+    <div><label for="${id}-va">Speech model</label><select id="${id}-va"><option value="best">Accurate (105 MB, one time)</option><option value="small">Small (74 MB, more mistakes)</option></select></div>
     <div><label for="${id}-vm">Background music</label><select id="${id}-vm"><option value="">None</option>${Object.entries(Reel.BEDS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
   </div>
   <div class="bar"><label class="row" style="margin:0"><input type="checkbox" id="${id}-vc" checked> Captions</label><label class="row" style="margin:0"><input type="checkbox" id="${id}-vp" checked> My photo on the title</label></div>
   <div class="bar"><span>Academy logo animation:</span><label class="row" style="margin:0"><input type="checkbox" id="${id}-vlo"> Before the video</label><label class="row" style="margin:0"><input type="checkbox" id="${id}-vlc"> After the video</label><button class="btn ghost" id="${id}-vlp">Watch the animation</button></div>
   <div class="vstage" id="${id}-vlb" hidden><canvas></canvas></div>
   <div class="bar"><button class="btn" id="${id}-vgo">Plan the video</button></div>
+  <div class="bar vkeep" hidden><span></span><button class="btn ghost">Open my saved video</button></div>
   <div class="prog" hidden><i></i></div><div class="status" aria-live="polite"></div>
   <div class="vout" hidden>
-    <div class="vstage"><canvas></canvas></div>
+    <div class="vstage" id="${id}-vst2"><canvas></canvas></div>
     <div class="vbar"><button class="btn ghost" id="${id}-vpl">Play</button><input type="range" id="${id}-vsk" min="0" max="1" step="0.1" value="0" aria-label="Position in the video"><span id="${id}-vtm">0:00</span></div>
     <audio hidden preload="metadata"></audio>
+    <h4>Captions</h4><p class="meta" style="margin:0">Correct any words the app misheard. The line being spoken is highlighted, and pressing a time plays from there. Your changes are kept on this device.</p>
+    <div class="vfix"><input type="text" id="${id}-vfw" placeholder="Wrong words" aria-label="Wrong words to find"><input type="text" id="${id}-vfr" placeholder="Correct words" aria-label="Correct words"><button class="btn ghost" id="${id}-vfb">Change everywhere</button><label class="row" style="margin:0"><input type="checkbox" id="${id}-vfm" checked> Remember for next time</label></div><p class="meta vfs" style="margin:6px 0 0" aria-live="polite"></p>
+    <div class="vlist vcl" role="group" aria-label="Captions"></div>
+    <h4>Pictures and key points</h4><p class="meta" style="margin:0">Press a picture to change it, or edit the words beside it.</p>
+    <div class="vlist vbl" role="group" aria-label="Pictures and key points"></div>
+    <div class="bar" style="margin-top:10px"><button class="btn ghost" id="${id}-vba">Add a picture at <span class="vnow">0:00</span></button></div>
     <h4>Bible passages</h4><p class="meta vnone" style="margin:0"></p>
     <div class="vps"></div>
     <div class="bar" style="margin-top:10px"><input type="text" id="${id}-vad" placeholder="John 15:5" aria-label="Passage to add" style="max-width:14em"><button class="btn ghost" id="${id}-vab">Add at <span class="vnow">0:00</span></button><span class="meta vam" aria-live="polite"></span></div>
-    <details style="margin-top:14px"><summary>Edit the pictures and key points</summary>
-      <p class="meta" style="margin:6px 0">One line each: time | kind | what | words. Kinds: chapter | Title · scene | picture | words · card | label | words · quote | | words · tags | icon | point, point · number | 40 | days · tiles | 3 a; 7 b | words · compare | 10 a; 20 b | verdict. Pictures: ${Reel.SCENES.join(', ')}.</p>
+    <details style="margin-top:14px"><summary>Edit the pictures as text</summary>
+      <p class="meta" style="margin:6px 0">One line each: time | kind | what | words. Kinds: chapter | Title · scene | picture | words · card | label | words | #picture · quote | | words · tags | | point, point | #picture · number | 40 | days · tiles | 3 a; 7 b | words · compare | 10 a; 20 b | verdict. Pictures: ${Reel.SCENES.join(', ')}.</p>
       <textarea id="${id}-vtx" spellcheck="false" aria-label="Pictures and key points"></textarea></details>
     <div class="bar"><label class="row" style="margin:0;gap:8px">Quality <select id="${id}-vq" style="width:auto"><option value="1080">1080p (best)</option><option value="720">720p (faster, smaller)</option><option value="small">720p small file (easy to share)</option></select></label>
       <button class="btn pink" id="${id}-vmk">Create full video</button><button class="btn ghost" id="${id}-vst" hidden>Stop</button><button class="btn pink" id="${id}-vsv" hidden>Save video</button></div>
     <div class="prog vprog" hidden><i></i></div><div class="status vstatus" aria-live="polite"></div>
   </div></details>`;
-  const v = s => V.querySelector('#' + id + s), st = V.querySelector('.status'), prog = V.querySelector('.prog'), bar = prog.querySelector('i'), vs2 = V.querySelector('.vstatus'), vprog = V.querySelector('.vprog'), au = V.querySelector('audio'), cv = V.querySelector('.vstage canvas');
+  const v = s => V.querySelector('#' + id + s), st = V.querySelector('.status'), prog = V.querySelector('.prog'), bar = prog.querySelector('i'), vs2 = V.querySelector('.vstatus'), vprog = V.querySelector('.vprog'), au = V.querySelector('audio'), stg = V.querySelector('#' + id + '-vst2'), cv = stg.querySelector('canvas');   // its own id: the logo animation above has a .vstage too
   v('-vt').value = S.title ?? f.file.name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim(); v('-vs').value = S.series ?? (LS.get('cf-v-series') || ''); v('-vth').value = Reel.THEMES[kd] ? kd : 'acad-navy'; v('-vf').value = LS.get('cf-v-shape') || 'wide'; v('-vv').value = LS.get('cf-v-bible') || 'auto'; if (PHONE) v('-vq').value = '720';
   const base = location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, ''), P = (m, p) => { prog.hidden = false; bar.style.width = (p * 100).toFixed(1) + '%'; st.textContent = m + '…'; };
   const talk = () => src().x.length / f.sr;
   let R = null, raf = 0, mine = null, making = false;                    // R: the built video, mine: which sound the player holds
   const T0 = () => mine === 'polished' ? f.mp3off || 0 : 0;             // where the talk starts in the player's sound
   function build(off = 0, tail = 0) {
-    const pl = Lesson.textPlan(v('-vtx').value), host = f.people[0] || {}, lines = f.TX && f.TX.T === f.T && f.TX.tidy ? f.TX.lines : Reel.transcriptLines(f.T, gloss());
+    const pl = Lesson.textPlan(v('-vtx').value), host = f.people[0] || {}, lines = capLines();
     return Lesson.build({ shape: v('-vf').value, themeKey: v('-vth').value, title: v('-vt').value.trim(), series: v('-vs').value.trim(), host: (host.name || '').trim(), photo: v('-vp').checked ? host.photo : null, dur: talk(), off, tail, beats: pl.beats, sections: pl.sections, passages: S.passages, version: v('-vv').value, lines, caps: v('-vc').checked, closing: v('-vlc').checked && acad() });
   }
   // the Academy logo clip: on for the Academy themes, off for the podcast, until a person chooses
@@ -1266,10 +1283,10 @@ function videoPanel(f, { src, getT, gloss, txShow }) {
     v('-vlp').disabled = false;
   });
   const now = () => Math.max(0, au.currentTime - T0());
-  function draw() { if (!R) return; const t = now(); Lesson.frame(cv.getContext('2d'), R, Math.min(t, R.total - 0.1)); if (document.activeElement !== v('-vsk') || !au.paused) v('-vsk').value = t; v('-vtm').textContent = fmt(t) + ' / ' + fmt(talk()); V.querySelector('.vnow').textContent = Lesson.clock(t); }
+  function draw() { if (!R) return; const t = now(); Lesson.frame(cv.getContext('2d'), R, Math.min(t, R.total - 0.1)); if (document.activeElement !== v('-vsk') || !au.paused) v('-vsk').value = t; v('-vtm').textContent = fmt(t) + ' / ' + fmt(talk()); V.querySelectorAll('.vnow').forEach(n => { n.textContent = Lesson.clock(t); }); follow(t); }
   const loop = () => { raf = 0; if (au.paused || !V.isConnected) return; draw(); raf = requestAnimationFrame(loop); };
   async function refresh() {
-    if (!f.T || !S.passages) return; await Lesson.ready(v('-vth').value); const [w, h] = Lesson.SIZES[v('-vf').value]; if (cv.width !== w / 2 || cv.height !== h / 2) { cv.width = w / 2; cv.height = h / 2; } V.querySelector('.vstage').className = 'vstage ' + v('-vf').value;
+    if (!f.T || !S.passages) return; await Lesson.ready(v('-vth').value); const [w, h] = Lesson.SIZES[v('-vf').value]; if (cv.width !== w / 2 || cv.height !== h / 2) { cv.width = w / 2; cv.height = h / 2; } stg.className = 'vstage ' + v('-vf').value;
     const tag = src().tag; if (mine !== tag) { const b = tag === 'polished' ? f.mp3 || (f.long ? null : wavBlob(f.full || f.y, f.sr)) : f.file; if (au.src) URL.revokeObjectURL(au.src); if (b) au.src = URL.createObjectURL(b); mine = tag; }
     R = build(); v('-vsk').max = talk().toFixed(1); draw();
   }
@@ -1277,6 +1294,71 @@ function videoPanel(f, { src, getT, gloss, txShow }) {
   v('-vpl').addEventListener('click', () => { if (au.paused) au.play().catch(() => { vs2.textContent = 'The sound could not play in this browser.'; }); else au.pause(); });
   au.addEventListener('play', () => { v('-vpl').textContent = 'Pause'; if (!raf) raf = requestAnimationFrame(loop); }); au.addEventListener('pause', () => { v('-vpl').textContent = 'Play'; draw(); }); au.addEventListener('seeked', draw);
   v('-vsk').addEventListener('input', () => seek(+v('-vsk').value)); cv.addEventListener('click', () => v('-vpl').click());
+  /* captions: one row for each line, corrected by hand */
+  const capLines = () => { if (!f.TX || f.TX.T !== f.T || !(f.TX.tidy || f.TX.edited)) f.TX = { T: f.T, lines: Reel.transcriptLines(f.T, gloss()), tidy: false }; return f.TX.lines; };
+  const cBox = V.querySelector('.vcl'), bBox = V.querySelector('.vbl'); let cOn = -1, bOn = -1, picking = -1;
+  const rows = (box, i, on) => { if (on === i) return i; const a = box.children[on], b = box.children[i]; if (a) a.classList.remove('on'); if (b) { b.classList.add('on'); if (!box.contains(document.activeElement)) { const y = b.offsetTop - box.offsetTop; if (y < box.scrollTop || y + b.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = Math.max(0, y - 60); } } return i; };
+  function follow(t) { const L = f.TX && f.TX.lines || [], B = S.rows || []; let i = -1, j = -1; while (i + 1 < L.length && L[i + 1].s <= t + 0.1) i++; while (j + 1 < B.length && B[j + 1].t <= t + 0.1) j++; cOn = rows(cBox, i, cOn); bOn = rows(bBox, j, bOn); }
+  function setLine(i, text) {   // the words behind the captions change too, so planning again uses the corrected ones
+    const L = f.TX.lines[i], W = f.T.words, a = W.findIndex(w => w.s >= L.s - 0.001); let z = a; while (z >= 0 && z < W.length && W[z].s < L.e - 0.001 && (i + 1 >= f.TX.lines.length || W[z].s < f.TX.lines[i + 1].s - 0.001)) z++;
+    const old = a >= 0 ? W.slice(a, z) : [], nw = Lesson.align(old.length ? old : L.words.map(w => ({ w: '', ...w })), text, L.s, L.e).map(w => ({ ...w, seg: old[0] ? old[0].seg : L.s, segEnd: old[0] ? old[old.length - 1].segEnd : L.e }));
+    if (a >= 0) f.T.words = [...W.slice(0, a), ...nw, ...W.slice(z)]; L.text = text; L.words = nw.map(w => ({ s: w.s, e: w.e })); f.TX.edited = true;
+  }
+  function capList() {
+    cBox.innerHTML = ''; cOn = -1; capLines().forEach((L, i) => {
+      const el = document.createElement('div'); el.className = 'vc'; el.innerHTML = '<button class="btn ghost"></button><textarea rows="1"></textarea>'; const [b, x] = el.children;
+      b.textContent = Lesson.clock(L.s); b.setAttribute('aria-label', 'Play from ' + Lesson.clock(L.s)); x.value = L.text; x.setAttribute('aria-label', 'Caption at ' + Lesson.clock(L.s));
+      b.addEventListener('click', () => { seek(L.s); if (au.paused) v('-vpl').click(); }); x.addEventListener('focus', () => { if (au.paused) seek(L.s + 0.05); });
+      x.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const n = el.nextElementSibling; if (n) n.children[1].focus(); else x.blur(); } });
+      x.addEventListener('change', () => { const s = x.value.replace(/\s+/g, ' ').trim(); x.value = s; if (s === f.TX.lines[i].text) return; setLine(i, s); txRe(); refresh(); keep(); }); cBox.appendChild(el);
+    });
+  }
+  v('-vfb').addEventListener('click', () => {
+    const w = v('-vfw').value.trim(), r = v('-vfr').value.trim(), m = V.querySelector('.vfs'); if (!w || !r) { m.textContent = 'Type the wrong words and the correct words first.'; return; }
+    const re = new RegExp('(^|[^\\p{L}\\p{N}])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+') + '(?![\\p{L}\\p{N}])', 'giu'); let n = 0;
+    capLines().forEach((L, i) => { let k = 0; const t = L.text.replace(re, (_, p) => { k++; return p + r; }); if (k) { n += k; setLine(i, t); } });
+    const pl = Lesson.textPlan(v('-vtx').value); let c = 0; for (const b of [...pl.beats, ...pl.sections]) for (const q of ['b', 'title']) if (b[q]) { const t = b[q].replace(re, (_, p) => p + r); if (t !== b[q]) { b[q] = t; c++; } } if (c) { v('-vtx').value = S.text = Lesson.planText(pl); beatList(); }
+    m.textContent = n ? `Changed ${n} place${n === 1 ? '' : 's'}.` : `“${w}” is not in the captions.`; if (!n && !c) return;
+    if (v('-vfm').checked) { const g = f.el.querySelector('#' + id + '-rgl').value.trim(), line = w + ' => ' + r; if (!g.split('\n').includes(line)) { LS.set('cf-glossary', (g ? g + '\n' : '') + line); document.querySelectorAll('[id$="-rgl"]').forEach(e => { e.value = LS.get('cf-glossary'); }); } }
+    v('-vfw').value = v('-vfr').value = ''; capList(); txRe(); refresh(); keep();
+  });
+  /* pictures and key points: one row each, with a picture to press */
+  const thumb = (name, big) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'vthumb'; if (!name || !Reel.SCENES.includes(name)) { b.textContent = 'Words only'; b.setAttribute('aria-label', 'Words only, no picture'); return b; } const c = document.createElement('canvas'); c.width = 216; c.height = 144; Lesson.thumb(c, name, v('-vth').value); b.appendChild(c); b.setAttribute('aria-label', 'Picture: ' + name); return b; };
+  const store = pl => { v('-vtx').value = S.text = Lesson.planText(pl); refresh(); keep(); };
+  function beatList() {
+    const pl = Lesson.textPlan(v('-vtx').value), all = S.rows = [...pl.sections.map(s => ({ t: s.t, kind: 'chapter', s })), ...pl.beats].sort((a, b) => a.t - b.t || (a.kind === 'chapter' ? -1 : 1)), y = bBox.scrollTop; bBox.innerHTML = ''; bOn = -1;
+    all.forEach((b, i) => {
+      const el = document.createElement('div'); el.className = 'vb'; const go = document.createElement('button'), fl = document.createElement('div'), del = document.createElement('button'); go.className = del.className = 'btn ghost'; fl.className = 'flds'; go.textContent = Lesson.clock(b.t); go.setAttribute('aria-label', 'Go to ' + Lesson.clock(b.t)); go.addEventListener('click', () => seek(b.t + 2)); del.textContent = 'Remove'; del.setAttribute('aria-label', 'Remove the picture at ' + Lesson.clock(b.t));
+      del.addEventListener('click', () => { if (b.kind === 'chapter') pl.sections.splice(pl.sections.indexOf(b.s), 1); else pl.beats.splice(pl.beats.indexOf(b), 1); picking = -1; store(pl); beatList(); });
+      const fld = (val, label, set) => { const x = document.createElement('input'); x.type = 'text'; x.value = val; x.setAttribute('aria-label', label); x.placeholder = label; x.addEventListener('change', () => { set(x.value.replace(/\|/g, ' ').trim()); store(pl); }); x.addEventListener('focus', () => { if (au.paused) seek(b.t + 2); }); fl.appendChild(x); };
+      const pic = b.kind === 'scene' ? b.a : b.pic, th = b.kind === 'chapter' ? Object.assign(document.createElement('span'), { className: 'meta', textContent: 'Chapter title' }) : ['number', 'tiles', 'compare'].includes(b.kind) ? Object.assign(document.createElement('span'), { className: 'meta', textContent: 'Numbers' }) : thumb(pic);
+      if (b.kind === 'chapter') fld(b.s.title, 'Chapter title', x => { b.s.title = x; }); else { if (b.a && b.kind !== 'scene' && b.kind !== 'tags') fld(b.a, b.kind === 'card' ? 'Label' : 'Numbers', x => { b.a = x; }); fld(b.b, 'Words on screen', x => { b.b = x; }); }
+      el.append(go, th, fl, del);
+      if (th.tagName === 'BUTTON') th.addEventListener('click', () => { picking = picking === i ? -1 : i; beatList(); });
+      if (picking === i && th.tagName === 'BUTTON') { th.classList.add('on'); el.appendChild(picker(b, pic, all[i + 1] ? all[i + 1].t : b.t + 12, n => { if (n) { if (b.kind === 'scene' || b.kind === 'quote' || (b.kind === 'card' && !b.a)) { b.kind = 'scene'; b.a = n; delete b.pic; } else b.pic = n; } else if (b.kind === 'scene') { b.kind = 'card'; b.a = ''; } else delete b.pic; picking = -1; store(pl); beatList(); seek(b.t + 2.5); })); }
+      bBox.appendChild(el);
+    });
+    bBox.scrollTop = y; if (R) follow(now());
+  }
+  function picker(b, cur, z, choose) {
+    const el = document.createElement('div'); el.className = 'vpick'; el.innerHTML = '<input type="text" placeholder="Search pictures: water, crown, family" aria-label="Search pictures"><div class="vgrid"></div>'; const [q, gr] = el.children, sug = Lesson.suggest(f.T, b.t, z, b.b);
+    const show = () => { gr.innerHTML = ''; const s = q.value.trim(), L = s ? Lesson.search(s) : ['', ...sug, ...Reel.SCENES.filter(n => !sug.includes(n))]; if (!L.length) gr.textContent = 'No picture for that word. Try another.'; L.forEach(n => { const g = document.createElement('figure'), t = thumb(n); if (n && n === cur) t.classList.add('on'); t.addEventListener('click', () => choose(n)); g.append(t, Object.assign(document.createElement('figcaption'), { textContent: n ? n.replace(/2$/, '').replace(/-/g, ' ') : 'no picture' })); gr.appendChild(g); }); };
+    q.addEventListener('input', show); show(); return el;
+  }
+  v('-vba').addEventListener('click', () => { const pl = Lesson.textPlan(v('-vtx').value), t = Math.floor(now()), sug = Lesson.suggest(f.T, t, t + 10, ''); pl.beats.push({ t, kind: 'scene', a: sug[0] || 'path', b: '' }); pl.beats.sort((a, b) => a.t - b.t); store(pl); beatList(); const i = S.rows.findIndex(r => r.kind === 'scene' && r.t === t && !r.b); if (i >= 0) { const x = bBox.children[i].querySelector('input'); if (x) x.focus(); } });
+  /* corrections survive closing the app: the words, captions, pictures and passages of the last few files */
+  const KEY = 'cf-vid:' + f.file.name + ':' + f.file.size; let kt = 0;
+  function keep() { clearTimeout(kt); kt = setTimeout(() => {
+    if (!f.T || !S.passages) return; const D = JSON.stringify({ at: Date.now(), tag: f.Tsrc, len: talk(), by: S.by, title: v('-vt').value, series: v('-vs').value, segs: f.T.segs, words: f.T.words.map(w => [w.w, w.d || 0, +w.s.toFixed(2), +w.e.toFixed(2), w.seg, w.segEnd]), lines: f.TX && (f.TX.edited || f.TX.tidy) ? f.TX.lines : null, text: v('-vtx').value, passages: S.passages });
+    try { const old = Object.keys(localStorage).filter(k => k.startsWith('cf-vid:') && k !== KEY).map(k => [k, +(/"at":(\d+)/.exec(localStorage.getItem(k).slice(0, 40)) || [0, 0])[1]]).sort((a, b) => b[1] - a[1]); old.slice(3).forEach(([k]) => localStorage.removeItem(k)); for (;;) { try { localStorage.setItem(KEY, D); break; } catch (e) { const k = old.slice(0, 3).pop(); if (!k) throw e; localStorage.removeItem(k[0]); old.splice(old.indexOf(k), 1); } } } catch (e) { V.querySelector('.vfs').textContent = 'This browser could not keep your changes for later. Create the video before you close the app.'; }
+  }, 600); }
+  const saved = () => { try { return JSON.parse(LS.get(KEY) || 'null'); } catch (e) { return null; } }, kb = V.querySelector('.vkeep');
+  if (!S.passages) { const K0 = saved(); if (K0) { kb.hidden = false; kb.firstChild.textContent = `You worked on this file's video on ${new Date(K0.at).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}.`; } }
+  kb.querySelector('button').addEventListener('click', async () => {
+    const D = saved(); if (!D) { kb.hidden = true; return; } if (D.tag !== src().tag || Math.abs(D.len - talk()) > 0.5) { st.textContent = D.tag === 'polished' ? 'That work was done on the polished sound. Polish this file with the same settings, then press Open my saved video.' : 'That work was done on the original sound. Open the file again and press Open my saved video before you polish it.'; return; }
+    try { st.textContent = 'Opening…'; await Bible.load(base); f.T = { segs: D.segs, words: D.words.map(a => ({ w: a[0], ...(a[1] ? { d: a[1] } : {}), s: a[2], e: a[3], seg: a[4], segEnd: a[5] })) }; f.Tsrc = D.tag; f.TX = D.lines ? { T: f.T, lines: D.lines, tidy: true, edited: true } : null; S.passages = D.passages; S.by = D.by; v('-vt').value = S.title = D.title; v('-vs').value = S.series = D.series; v('-vtx').value = S.text = D.text; kb.hidden = true; txRe(); openAll(); await refresh(); st.textContent = 'Your saved video is open.'; v('-vgo').textContent = 'Plan again'; } catch (e) { console.error(e); st.textContent = 'The saved work could not be opened. Press Plan the video to start again.'; }
+  });
+  const openAll = () => { V.querySelector('.vout').hidden = false; list(); capList(); beatList(); };
   const HOW = { read: 'read aloud', quoted: 'quoted', named: 'mentioned', added: 'added' };
   function list() {
     const box = V.querySelector('.vps'), n = S.passages.length; box.innerHTML = '';
@@ -1285,8 +1367,8 @@ function videoPanel(f, { src, getT, gloss, txShow }) {
       const el = document.createElement('div'); el.className = 'vp'; el.innerHTML = '<input type="checkbox" aria-label="Show this passage"><button class="btn ghost vgo"></button><input type="text" aria-label="Reference"><span class="meta"></span><details><summary>Own words</summary><textarea aria-label="Own words for this passage" placeholder="Leave empty to use the version chosen above"></textarea></details>';
       const [c, r, w] = [el.querySelector('input[type=checkbox]'), el.querySelector('input[type=text]'), el.querySelector('textarea')], go = el.querySelector('.vgo');
       c.checked = p.on !== false; r.value = Bible.refName(p); w.value = p.own || ''; go.textContent = Lesson.clock(p.t); go.setAttribute('aria-label', 'Go to ' + Lesson.clock(p.t)); el.querySelector('.meta').textContent = HOW[p.how] || '';
-      c.addEventListener('change', () => { p.on = c.checked; refresh(); }); go.addEventListener('click', () => seek((p.named ?? p.t) + 1.5)); w.addEventListener('change', () => { p.own = w.value.trim(); refresh(); });
-      r.addEventListener('change', () => { const g = Bible.parseRef(r.value); if (!g || !g.v1) { r.value = Bible.refName(p); return; } if (g.b !== p.b || g.c !== p.c || g.v1 !== p.v1 || g.v2 !== p.v2) relocate(p, g); r.value = Bible.refName(p); el.querySelector('.meta').textContent = HOW[p.how] || ''; refresh(); });
+      c.addEventListener('change', () => { p.on = c.checked; refresh(); keep(); }); go.addEventListener('click', () => seek((p.named ?? p.t) + 1.5)); w.addEventListener('change', () => { p.own = w.value.trim(); refresh(); keep(); });
+      r.addEventListener('change', () => { const g = Bible.parseRef(r.value); if (!g || !g.v1) { r.value = Bible.refName(p); return; } if (g.b !== p.b || g.c !== p.c || g.v1 !== p.v1 || g.v2 !== p.v2) relocate(p, g); r.value = Bible.refName(p); el.querySelector('.meta').textContent = HOW[p.how] || ''; refresh(); keep(); });
       box.appendChild(el);
     });
   }
@@ -1294,7 +1376,7 @@ function videoPanel(f, { src, getT, gloss, txShow }) {
   function relocate(p, g) { const near = Bible.follow(f.T.words, g, p.t, Math.max(p.end, p.t + 30)); Object.assign(p, { best: null, tl: {}, how: 'added', named: undefined }, g, near || { t: p.t, end: p.t + 8 }); }
   v('-vab').addEventListener('click', () => {
     const m = V.querySelector('.vam'), g = Bible.parseRef(v('-vad').value); if (!g || !g.v1) { m.textContent = 'Type a book, chapter and verse, like John 15:5 or 1 Cor 3:1-3.'; return; }
-    const t = now(), p = { ...g, how: 'added', t, end: t + 8, best: null, tl: {} }, near = Bible.follow(f.T.words, g, t - 3, t + 90); if (near) Object.assign(p, near); S.passages.push(p); S.passages.sort((a, b) => a.t - b.t); v('-vad').value = ''; m.textContent = 'Added ' + Bible.refName(p) + '.'; list(); refresh();
+    const t = now(), p = { ...g, how: 'added', t, end: t + 8, best: null, tl: {} }, near = Bible.follow(f.T.words, g, t - 3, t + 90); if (near) Object.assign(p, near); S.passages.push(p); S.passages.sort((a, b) => a.t - b.t); v('-vad').value = ''; m.textContent = 'Added ' + Bible.refName(p) + '.'; list(); refresh(); keep();
   });
   v('-vgo').addEventListener('click', async () => {
     v('-vgo').disabled = true; awake(true); au.pause();
@@ -1317,14 +1399,15 @@ function videoPanel(f, { src, getT, gloss, txShow }) {
       if (!plan || !plan.by) S.by = sampler ? 'Claude was not available, so the app chose the pictures by itself.' : 'The app chose the pictures by itself' + (STANDALONE ? '; the Claude version of the app plans them better.' : '.');
       else S.by = plan.by < plan.of ? `Claude planned ${plan.by} of ${plan.of} parts and the app did the rest.` : 'Claude planned the pictures.';
       if (!plan || !plan.by) plan = { beats: Lesson.autoPlan(T, ps), sections: [] };
-      txRe(); S.passages = ps; v('-vtx').value = Lesson.planText(plan); S.text = v('-vtx').value; V.querySelector('.vout').hidden = false; prog.hidden = true;
-      st.textContent = `Ready: ${ps.length} Bible passage${ps.length === 1 ? '' : 's'} and ${plan.beats.length} pictures and key points. ${S.by} Check them below, then create the video.`; v('-vgo').textContent = 'Plan again'; list(); await refresh(); if (ps[0]) seek(Math.min(ps[0].named ?? ps[0].t, ps[0].t) + 2);
+      txRe(); S.passages = ps; v('-vtx').value = Lesson.planText(plan); S.text = v('-vtx').value; prog.hidden = true;
+      st.textContent = `Ready: ${ps.length} Bible passage${ps.length === 1 ? '' : 's'} and ${plan.beats.length} pictures and key points. ${S.by} Watch the preview, correct any captions, then create the video.`; v('-vgo').textContent = 'Plan again'; kb.hidden = true; picking = -1; openAll(); await refresh(); keep(); if (ps[0]) seek(Math.min(ps[0].named ?? ps[0].t, ps[0].t) + 2);
     } catch (e) { prog.hidden = true; console.error(e); st.innerHTML = '<span class="err"></span>'; st.firstChild.textContent = e.plain ? e.message : /bible/.test(e.message) ? 'The Bible text could not load. Check the connection and try again.' : 'The speech model could not run here. Try the app on a computer, or close other tabs and try again.'; }
     awake(false); v('-vgo').disabled = false;
   });
   const txRe = () => txShow();   // the Transcript section shows the same words
-  for (const [k, key] of [['-vth', 'cf-v-theme'], ['-vf', 'cf-v-shape'], ['-vv', 'cf-v-bible'], ['-vs', 'cf-v-series'], ['-vt', ''], ['-vc', ''], ['-vp', '']]) v(k).addEventListener('change', () => { if (key) LS.set(key, v(k).value.trim()); if (k === '-vt') S.title = v(k).value; if (k === '-vs') S.series = v(k).value; refresh(); });
-  v('-vtx').addEventListener('change', () => { S.text = v('-vtx').value; refresh(); });
+  for (const [k, key] of [['-vth', 'cf-v-theme'], ['-vf', 'cf-v-shape'], ['-vv', 'cf-v-bible'], ['-vs', 'cf-v-series'], ['-vt', ''], ['-vc', ''], ['-vp', '']]) v(k).addEventListener('change', () => { if (key) LS.set(key, v(k).value.trim()); if (k === '-vt') S.title = v(k).value; if (k === '-vs') S.series = v(k).value; if (k === '-vth' && S.passages) beatList(); refresh(); if (S.passages) keep(); });
+  v('-vtx').addEventListener('change', () => { S.text = v('-vtx').value; beatList(); refresh(); keep(); });
+  v('-va').value = asrKind(); v('-va').addEventListener('change', () => { LS.set('cf-asr', v('-va').value); if (f.T) st.textContent = 'Press Transcribe again under Transcript to write the words down with this model, then Plan again.'; });
   V.querySelector('details').addEventListener('toggle', e => { if (e.target.open && mine && mine !== src().tag) stale(); });
   const stale = () => { if (S.passages && f.Tsrc !== src().tag) { st.textContent = 'You polished the file after planning, so the times have moved. Press Plan again before creating the video.'; return true; } return false; };
   if (MOBILE) v('-vq').value = '720';
@@ -1348,7 +1431,7 @@ function videoPanel(f, { src, getT, gloss, txShow }) {
     try { const m = await saveFile((v('-vt').value.trim() || f.file.name.replace(/\.[^.]+$/, '')).replace(/[\\/:*?"<>|]+/g, ' ') + ' (video).' + f.vout.ext, f.vout.blob); if (m) vs2.textContent = m; }
     catch (e) { vs2.textContent = e?.code === 'unavailable' ? NOSAVE : e?.code === 'too_large' ? 'The file is too large for this app to save. Create it again at 720p, or use the app in a browser on a computer.' : 'Could not save the video (' + (e?.code || 'error') + ').'; }
   });
-  if (S.passages && f.T) { v('-vtx').value = S.text || ''; V.querySelector('.vout').hidden = false; list(); if (!stale()) refresh(); }
+  if (S.passages && f.T) { v('-vtx').value = S.text || ''; openAll(); if (!stale()) refresh(); }
 }
 
 async function save(f) {

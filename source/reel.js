@@ -7,57 +7,61 @@ const Reel = (() => {
   const ease = t => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
   const back = t => { t = clamp(t, 0, 1); const c = 1.70158; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
 
-  /* ---------------- speech to text (sherpa-onnx WebAssembly, zipformer GigaSpeech + silero VAD) ---------------- */
-  const PARTS = 6, MODEL_BYTES = 73786098;
+  /* ---------------- speech to text (sherpa-onnx WebAssembly + silero VAD) ----------------
+     best: NVIDIA NeMo Parakeet TDT 110M, int8 (CC BY 4.0). Far fewer wrong words, and it writes full stops, commas and capitals.
+     small: zipformer GigaSpeech, for phones with little memory. */
+  const ASR = { best: { part: 'best.part', n: 10, bytes: 137134275, mb: 105, js: 'sherpa-onnx-wasm-main-vad-asr-best.js', type: 'nemo_transducer' }, small: { part: 'model.part', n: 6, bytes: 73786098, mb: 74, js: 'sherpa-onnx-wasm-main-vad-asr.js', type: 'transducer' } };
   const WORKER = `
   let ready = null;
-  async function boot(base) {
+  async function boot(base, A) {
     const parts = [];
     let got = 0;
-    for (let i = 0; i < ${PARTS}; i++) {
-      const r = await fetch(base + 'asr/model.part' + i + '.wasm');
+    for (let i = 0; i < A.n; i++) {
+      const r = await fetch(base + 'asr/' + A.part + i + '.wasm');
       if (!r.ok) throw new Error('model part ' + i + ' ' + r.status);
-      const b = new Uint8Array(await r.arrayBuffer()); parts.push(b); got += b.length;
-      postMessage({ type: 'load', p: got / ${MODEL_BYTES} });
+      let b = new Uint8Array(await r.arrayBuffer()); if (b[0] === 31 && b[1] === 139) b = new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());   // the accurate model's pieces are gzipped
+      parts.push(b); got += b.length;
+      postMessage({ type: 'load', p: got / A.bytes });
     }
-    const data = new Uint8Array(got); let o = 0; for (const b of parts) { data.set(b, o); o += b.length; }
+    let data = new Uint8Array(got), o = 0; while (parts.length) { const b = parts.shift(); data.set(b, o); o += b.length; }
     importScripts(base + 'asr/sherpa-onnx-asr.js', base + 'asr/sherpa-onnx-vad.js');
     await new Promise((res, rej) => {
       self.Module = {
         locateFile: p => base + 'asr/' + p,
-        getPreloadedPackage: () => data.buffer,
+        getPreloadedPackage: () => { const d = data.buffer; data = null; return d; },
         onRuntimeInitialized: res, onAbort: rej, print: () => {}, printErr: () => {}
       };
-      importScripts(base + 'asr/sherpa-onnx-wasm-main-vad-asr.js');
+      importScripts(base + 'asr/' + A.js);
     });
     const M = self.Module;
     const vad = createVad(M, { sileroVad: { model: './silero_vad.onnx', threshold: 0.5, minSilenceDuration: 0.45, minSpeechDuration: 0.25, maxSpeechDuration: 15, windowSize: 512 },
       tenVad: { model: '', threshold: 0.5, minSilenceDuration: 0.5, minSpeechDuration: 0.25, maxSpeechDuration: 20, windowSize: 256 },
       sampleRate: 16000, numThreads: 1, provider: 'cpu', debug: 0, bufferSizeInSeconds: 60 });
-    const rec = new OfflineRecognizer({ modelConfig: { debug: 0, tokens: './tokens.txt', modelType: 'transducer',
+    const rec = new OfflineRecognizer({ modelConfig: { debug: 0, tokens: './tokens.txt', modelType: A.type,
       transducer: { encoder: './transducer-encoder.onnx', decoder: './transducer-decoder.onnx', joiner: './transducer-joiner.onnx' } } }, M);
     return { vad, rec };
   }
+  // speech between short pauses is read together, up to 20 s at a time: the words around it help the model hear a word right
+  let buf = new Float32Array(0), base0 = 0, spans = [], group = [];
   onmessage = async e => {
     try {
-      if (!ready) ready = boot(e.data.base);
-      const { vad, rec } = await ready;
+      if (!ready) ready = boot(e.data.base, e.data.asr);
+      const { vad, rec } = await ready, R = 16000;
       postMessage({ type: 'ready' });
-      const x = e.data.samples, segs = [];
-      const take = () => {
-        while (!vad.isEmpty()) {
-          const s = vad.front(); vad.pop();
-          const st = rec.createStream(); st.acceptWaveform(16000, s.samples); rec.decode(st);
-          const r = rec.getResult(st); st.free();
-          segs.push({ start: s.start / 16000, end: (s.start + s.samples.length) / 16000, tokens: r.tokens || [], ts: r.timestamps || [], text: (r.text || '').trim() });
-        }
+      const x = e.data.samples, segs = [], keep = buf.subarray(Math.max(0, buf.length - R * 60)), b2 = new Float32Array(keep.length + x.length);
+      base0 += buf.length - keep.length; b2.set(keep); b2.set(x, keep.length); buf = b2;
+      const read = () => {
+        if (!group.length) return; const g = group; group = []; const a = Math.max(base0, g[0][0] - 3200), z = Math.min(base0 + buf.length, g[g.length - 1][1] + 3200);
+        const st = rec.createStream(); st.acceptWaveform(R, buf.slice(a - base0, z - base0)); rec.decode(st); const r = rec.getResult(st); st.free();
+        segs.push({ start: a / R, end: z / R, vad: g.map(v => [v[0] / R, v[1] / R]), tokens: r.tokens || [], ts: r.timestamps || [] });
       };
+      const take = () => { while (!vad.isEmpty()) { const s = vad.front(); vad.pop(); const v = [s.start, s.start + s.samples.length]; if (group.length && (v[1] - group[0][0] > R * 20 || v[0] - group[group.length - 1][1] > R * 1.5)) read(); group.push(v); } };
       for (let i = 0; i < x.length; i += 512) {
         vad.acceptWaveform(x.subarray(i, i + 512)); take();
-        if (i % (16000 * 20) < 512) postMessage({ type: 'asr', p: i / x.length });
+        if (i % (16000 * 10) < 512) postMessage({ type: 'asr', p: i / x.length });
       }
       if (e.data.final === false) { postMessage({ type: 'part', segs }); return; }   // more pieces of a long recording follow
-      vad.flush(); take(); vad.reset();
+      vad.flush(); take(); read(); vad.reset();
       postMessage({ type: 'done', segs });
     } catch (err) { postMessage({ type: 'error', message: String(err && err.message || err) }); }
   };`;
@@ -70,7 +74,11 @@ const Reel = (() => {
     const s = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination); s.start();
     return (await ctx.startRendering()).getChannelData(0);
   }
-  async function transcribe(x, sr, progress) {
+  async function transcribe(x, sr, progress, kind = 'best') {
+    if (kind !== 'small') { try { return await listen(x, sr, progress, ASR.best); } catch (e) { console.error(e); progress('The accurate speech model could not run here, trying the small one', 0); } }
+    return listen(x, sr, progress, ASR.small);
+  }
+  async function listen(x, sr, progress, asr) {
     // a long recording (x.read) goes to the speech model five minutes at a time, so memory stays small
     const long = !!x.read, B = sr * 300, n = long ? Math.max(1, Math.ceil(x.length / B)) : 1;
     if (!worker) worker = new Worker(URL.createObjectURL(new Blob([WORKER], { type: 'text/javascript' })));
@@ -79,12 +87,12 @@ const Reel = (() => {
       const send = async () => {
         try {
           const s16 = long ? await to16k(await x.read(i * B, Math.min(x.length, (i + 1) * B)), sr) : await to16k(x, sr), copy = Float32Array.from(s16);
-          worker.postMessage({ base: base(), samples: copy, final: i === n - 1 }, [copy.buffer]);
+          worker.postMessage({ base: base(), asr, samples: copy, final: i === n - 1 }, [copy.buffer]);
         } catch (err) { rej(err); }
       };
       worker.onmessage = e => {
         const m = e.data;
-        if (m.type === 'load') progress('Loading the speech model (one time, about 74 MB)', m.p * 0.3);
+        if (m.type === 'load') progress('Loading the speech model (one time, about ' + asr.mb + ' MB)', m.p * 0.3);
         else if (m.type === 'ready') progress('Writing down every word', 0.3 + i / n * 0.7);
         else if (m.type === 'asr') progress('Writing down every word', 0.3 + (i + m.p) / n * 0.7);
         else if (m.type === 'part') { segs.push(...m.segs); i++; send(); }
@@ -187,22 +195,26 @@ ${FBANK_SRC}
     return best ? best.v : 0;
   }
 
-  function toWords(segs) {
-    const words = [];
-    for (const s of segs) {
-      const toks = s.tokens, ts = s.ts; let cur = null;
-      for (let i = 0; i < toks.length; i++) {
-        const tk = toks[i], t = s.start + (ts[i] ?? 0);
-        if (!cur || tk.startsWith(' ') || tk.startsWith('▁')) { cur = { w: tk.replace(/^[ ▁]/, ''), s: t, e: t + 0.3, seg: words.length && words[words.length - 1].segEnd === s.end ? words[words.length - 1].seg : s.start }; cur.segEnd = s.end; words.push(cur); }
-        else cur.w += tk;
-      }
+  // names and phrases the speech models keep hearing wrong in Victor's teaching
+  const HEARD = [['Joshua one verse', 'JUST SHOW ONE VERSE|JUST SHOW VERSE'], ['charisfolks.org', 'TARISFOLK ORG|TARISFOLKS ORG|CARISFOLK ORG|CARISFOLKS ORG|CHARISFOLK ORG|CHARISFOLKS ORG|CARIS FOLKS ORG|CARIS FOLK ORG'], ['Your Quiet Time with God', 'YO QUIET AND WITH GOD'], ['CharisFolks', 'CARIS FOLK FOLKS|CARISFOLK FOLKS|CARISFOLKS FOLKS|KARIS FOR FOLKS|KARIS FOLK FOLKS|CARISFOLK|CARISFOLKS|CARIS FOLKS|KARIS FOLKS|KARISFOLKS|CARRIS FOLKS|CHARIS FOLKS|CARRIS FOR FOLKS|CARIS FOR FOLKS|CARIS FOLK|CHARISFOLK|CHARIS FOLK|CHARISMA FOLKS|KHARIS FOLKS|CAREERS FOLKS'], ['Victor Ojo', 'VICTORIA JOE|VICTORIA JO|VICTORY JO|VICTORY JOE|VICTORY JU|VICTORY OJO|VICTOR JO|VICTOR JOE|VICTOR JEW|VICTOR JU|VICTOR OJO|VICTOR O JO'], ['Spirit-filled', 'SPIRIT FIELD|SPIRITFIELD|SPEEDFIELD|SPIRIT FILLED'], ['self-paced', 'SELF BASED|SELF PLACED'], ["Jesus' name", 'JESUS NAME'], ['memory verse', 'MEMORY OF US'], ['the truth and the life', 'THE TRUTH AND THE LIE'], ['let us pray, Father', 'LET US BE FATTER|LET US PREATTER|LET US BREAK FURTHER'], ['with illumination', 'WITH ELIMINATION'], ['most holy faith', 'MOST SOUL OF FAITH|MOST SOUL FAITH'], ['who knew no sin', 'WITH NEW NOT SIN|WITH NEW NO SIN|WHO NEW NO SIN']].flatMap(([right, w]) => w.split('|').map(wrong => ({ wrong, right })));
+  // w: the word in capitals, used to match; d: the word as it is written on screen
+  const bareUp = t => t.toUpperCase().replace(/[^A-Z0-9'&-]/g, '').replace(/^[-']+|[-']+$/g, '');
+  function toWords(chunks) {
+    let words = []; const segs = [];
+    for (const c of chunks) {
+      const caps = !c.tokens.some(t => /[a-z]/.test(t));   // the small model writes capitals only
+      const V = c.vad.map(v => ({ start: v[0], end: v[1], ws: [] })); let cur = null;
+      c.tokens.forEach((tk, i) => {
+        const t = c.start + (c.ts[i] ?? 0);
+        if (!cur || tk.startsWith(' ') || tk.startsWith('▁')) { cur = { d: tk.replace(/^[ ▁]/, ''), s: t }; let k = 0; while (k + 1 < V.length && V[k + 1].start - 0.15 <= t) k++; cur.v = V[k]; V[k].ws.push(cur); } else cur.d += tk;
+      });
+      for (const v of V) { segs.push(v); for (const w of v.ws) { w.w = bareUp(w.d); if (w.w) words.push({ w: w.w, d: caps ? undefined : w.d, s: w.s, e: 0, seg: v.start, segEnd: v.end }); else if (words.length && words[words.length - 1].d) words[words.length - 1].d += w.d; } }
     }
-    for (let i = 0; i < words.length; i++) {
-      const nx = words[i + 1];
-      words[i].e = nx && nx.s - words[i].s < 1.2 ? nx.s : Math.min(words[i].segEnd, words[i].s + 0.6);
-      words[i].w = words[i].w.toUpperCase();
-    }
-    return { segs: segs.map(s => ({ start: s.start, end: s.end, text: s.text })), words };
+    for (let i = 0; i < words.length; i++) { const w = words[i], nx = words[i + 1]; w.e = nx && nx.s - w.s < 1.2 ? nx.s : Math.min(Math.max(w.segEnd, w.s + 0.2), w.s + 0.6); }
+    words = applyFixes(words, HEARD);
+    words.forEach((w, i) => { if (i && w.d && /[.?!]$/.test(words[i - 1].d || '')) w.d = w.d.charAt(0).toUpperCase() + w.d.slice(1); });
+    const say = segs.map(v => { const ws = words.filter(w => w.seg === v.start); return { start: v.start, end: v.end, text: ws.map(w => w.w).join(' '), say: ws.map(w => w.d || w.w).join(' ') }; });
+    return { segs: say, words };
   }
 
   /* ---------------- illustrations: concept words -> icon ---------------- */
@@ -359,9 +371,9 @@ ${FBANK_SRC}
   async function claudeHighlights(sample, T, kind, len = 0, people = [], o = {}) {
     const fixed = o.fixed && o.fixed.length ? o.fixed : null, gl = (o.glossary || []).map(g => g.right).filter(Boolean);
     const [lo, hi] = lenRange(len), who = people.length > 1 ? ` The speakers are ${people[0]} (host) and ${people.slice(1).join(', ')} (guest${people.length > 2 ? 's' : ''}).` : '';
-    const lines = T.segs.map(s => `[${s.start.toFixed(1)}-${s.end.toFixed(1)}] ${s.text}`).join('\n');
+    const lines = T.segs.map(s => `[${s.start.toFixed(1)}-${s.end.toFixed(1)}] ${s.say || s.text}`).join('\n');
     const prompt = `You are a social media editor for CharisFolks, a Christian ministry. Its host is Victor Ojo.${who} This is ${kind === 'academy' ? 'a Bible course lesson from the CharisFolks Academy' : 'an episode of The Charis Folks Podcast'}.
-Below is an automatic transcript with start and end times in seconds. It is uppercase, has no punctuation, and some words are misheard.
+Below is an automatic transcript with start and end times in seconds. Some words are misheard.
 
 ${fixed ? `The editor has chosen these exact moments (in seconds): ${fixed.map(f => f[0].toFixed(1) + '-' + f[1].toFixed(1)).join(', ')}. Return one highlight for each, in this order, with exactly these start and end times, and write its hook, beats, big words and fixes.` : `Pick the 3 best moments for ${lo} to ${hi} second Instagram Reels that give people a foretaste and make them want the full ${kind === 'academy' ? 'course' : 'episode'}. Good moments open with a strong first sentence, hold one complete thought, and are quotable, surprising or spiritually moving. Avoid greetings, housekeeping and sponsor talk.`}${gl.length ? ` Always spell these names and terms exactly like this: ${gl.join(', ')}.` : ''}
 ${fixed ? '' : 'Each start must be the start time of a transcript line and each end the end time of a transcript line.'}
@@ -412,14 +424,14 @@ ${lines}`;
       for (let i = 0; i < out.length; i++) for (let n = 3; n >= 1; n--) {
         if (i + n > out.length) continue; const cat = out.slice(i, i + n).map(w => w.w.replace(/[^A-Z0-9]/g, '')).join('');
         if (Math.abs(cat.length - key.length) > tol || (n === 1 && cat.length < 5 && cat !== key)) continue;
-        if ((cat === key || lev(cat, key) <= tol) && out.slice(i, i + n).map(w => w.w).join(' ') !== right) { out[i] = { ...out[i], w: right, e: out[i + n - 1].e }; out.splice(i + 1, n - 1); break; }
+        if ((cat === key || lev(cat, key) <= tol) && out.slice(i, i + n).map(w => w.w).join(' ') !== right) { out[i] = { ...out[i], w: right, d: g.right + endMark(out[i + n - 1].d), e: out[i + n - 1].e }; out.splice(i + 1, n - 1); break; }
       }
     }
     return out;
   }
   async function claudeSpell(sample, words, kind, glossary) {
     const text = words.map(w => w.w).join(' '), gl = glossary.map(g => g.right).filter(Boolean);
-    const r = await sample.json(`This is an automatic transcript of part of ${kind === 'academy' ? 'a Bible course lesson from the CharisFolks Academy' : 'The Charis Folks Podcast'}, a Christian ministry hosted by Victor Ojo. It is uppercase with no punctuation, and some words are misheard.
+    const r = await sample.json(`This is an automatic transcript of part of ${kind === 'academy' ? 'a Bible course lesson from the CharisFolks Academy' : 'The Charis Folks Podcast'}, a Christian ministry hosted by Victor Ojo. It is shown in capitals, and some words are misheard.
 List every word or phrase that is misheard or misspelled, with the correct words. Think about what a Christian teacher would really say here: Bible names, books and terms, and the ministry's names.${gl.length ? ' Always spell these exactly like this: ' + gl.join(', ') + '.' : ''}
 Do not change words that are right, do not rephrase, and do not add punctuation.
 Answer with JSON only: {"fixes":[{"wrong":"EXACT WORDS FROM THE TRANSCRIPT","right":"Correct Words"}]}
@@ -435,7 +447,7 @@ ${text}`, { modelTier: 'default' });
     const words = T.words || [], lines = []; let cur = null;
     for (let i = 0; i < words.length; i++) {
       const w = words[i], pv = words[i - 1];
-      if (!cur || w.s - pv.e > 1.5 || cur.w.length >= 28 || (w.seg !== pv.seg && cur.w.length >= 8) || (cur.w.length >= 16 && w.s - pv.e > 0.5)) { cur = { s: w.s, e: w.e, w: [], cap: !pv || w.seg !== pv.seg || w.s - pv.e > 0.8 }; lines.push(cur); }
+      if (!cur || (w.s - pv.e > 1.5 && (cur.w.length > 3 || w.s - pv.e > 3)) || cur.w.length >= (pv.d ? 24 : 28) || (pv.d && cur.w.length >= 12 && /[,;:]$/.test(pv.d)) || (w.seg !== pv.seg && cur.w.length >= 8 && !pv.d) || (cur.w.length >= 6 && pv.d && /[.?!][”"']?$/.test(pv.d)) || (cur.w.length >= 16 && w.s - pv.e > 0.5)) { cur = { s: w.s, e: w.e, w: [], cap: !pv || w.seg !== pv.seg || w.s - pv.e > 0.8 }; lines.push(cur); }
       cur.w.push(w); cur.e = w.e;
     }
     const cs = {}; for (const p of PROPER) cs[p.toUpperCase()] = p;
@@ -446,7 +458,8 @@ ${text}`, { modelTier: 'default' });
       if (/^I('|$)/.test(bare)) return 'I' + t.slice(1).toLowerCase();
       const l = t.toLowerCase(); return first ? l.charAt(0).toUpperCase() + l.slice(1) : l;
     };
-    return lines.map(L => ({ s: L.s, e: L.e, words: L.w.map(w => ({ s: w.s, e: w.e })), text: L.w.flatMap(w => w.w.split(/\s+/)).map((t, i) => fix(t, i === 0 && L.cap)).join(' ') }));
+    const known = t => { const b = bareUp(t); return cs[b] && b.length > 2 && !/^(MARK|ACTS|JAMES|LORD|HOLY|SPIRIT|FATHER|SCRIPTURES?|GOSPEL|REVELATION)$/.test(b) ? t.replace(/[A-Za-z0-9'&-]+/, cs[b]) : t; };   // names keep their capitals
+    return lines.map(L => ({ s: L.s, e: L.e, words: L.w.map(w => ({ s: w.s, e: w.e })), text: L.w.flatMap((w, i) => w.d && bareUp(w.d) === bareUp(w.w) ? w.d.split(/\s+/).map(t => known(t)) : w.w.split(/\s+/).map((t, k) => fix(t, i === 0 && k === 0 && L.cap) + (k ? '' : ''))).join(' ') }));
   }
   // Claude adds punctuation and capitals, line by line, without changing the words
   async function claudePunctuate(sample, lines, glossary, onProgress) {
@@ -494,14 +507,21 @@ ${part.map((l, k) => (k + 1) + '. ' + l.text).join('\n')}`, { modelTier: 'defaul
     const sec = s => { const p = s.trim().split(':').map(Number); return p.some(isNaN) ? NaN : p.reduce((a, v) => a * 60 + v, 0); };
     return String(text || '').split(/[\n;]+/).map(l => l.split(/\s*(?:-|–|—|to)\s*/i).filter(Boolean)).filter(p => p.length === 2).map(p => [sec(p[0]), sec(p[1])]).filter(p => isFinite(p[0]) && isFinite(p[1]) && p[1] > p[0]);
   }
+  const endMark = d => (/[.,?!;:]+[”"']?$/.exec(d || '') || [''])[0];
   function applyFixes(words, fixes) {
     const out = words.map(w => ({ ...w }));
     for (const f of fixes) {
-      const wrong = String(f.wrong).toUpperCase().split(/\s+/).filter(Boolean), right = String(f.right).toUpperCase();
+      const wrong = String(f.wrong).toUpperCase().split(/\s+/).filter(Boolean);
       if (!wrong.length) continue;
       for (let i = 0; i + wrong.length <= out.length; i++) {
         if (wrong.every((w, k) => out[i + k].w.replace(/[^A-Z0-9']/g, '') === w.replace(/[^A-Z0-9']/g, ''))) {
-          out[i].w = right; out[i].e = out[i + wrong.length - 1].e; out.splice(i + 1, wrong.length - 1);
+          // one entry per word, so that Bible names and verse numbers in the correction are still found
+          const a = out[i], z = out[i + wrong.length - 1], show = String(f.right).trim().split(/\s+/).filter(Boolean), dur = (z.e - a.s) / (show.length || 1);
+          if (!show.length) continue;
+          show[show.length - 1] += endMark(z.d); if (i && /[.?!]$/.test(out[i - 1].d || '')) show[0] = show[0].charAt(0).toUpperCase() + show[0].slice(1);
+          const same = show.length === wrong.length;
+          out.splice(i, wrong.length, ...show.map((d, k) => { const o = same ? out[i + k] : a; return { ...o, w: d.toUpperCase().replace(/[^A-Z0-9'&.-]/g, '').replace(/^[-'.]+|[-'.]+$/g, '') || d.toUpperCase(), d, s: same ? o.s : a.s + dur * k, e: same ? o.e : a.s + dur * (k + 1) }; }));
+          i += show.length - 1;
         }
       }
     }
@@ -1579,6 +1599,37 @@ ${part.map((l, k) => (k + 1) + '. ' + l.text).join('\n')}`, { modelTier: 'defaul
     ["It's Christ in me", ["GALATIANS 2:20", "HEBREWS 4:10"], "It's not just Victor taking this exam; it's Christ in me", "sunrise", ["REST", "CHRIST", "EXAM"], "Training of the Spirit 5: The End Goal"],
     ["Your future is written in Scripture", ["2 TIMOTHY 3:16"], "Your future isn't found on Instagram or in Nollywood; it's in Scripture", "bible", ["FUTURE", "EQUIPPED", "REPROOF"], "Training of the Spirit 5: The End Goal"]
   ].map(([theme, verses, phrase, picture, words, from]) => ({ theme, verses, phrase, picture, words, from })) };
+  /* ---------- more pictures: a main drawing with two small companions, drawn on line by line (from pics.txt) ---------- */
+  const PICS = /*PICS*/{ icons: {}, pics: {} };
+  const p2d = {}, linesOf = n => p2d[n] ||= (PICS.icons[n] || []).map(d => new Path2D(d));
+  function lineArt(g, n, x, y, size, p, C, w = 1.5) {
+    if (p <= 0) return; g.save(); g.translate(x - size / 2, y - size / 2); g.scale(size / 24, size / 24); g.lineCap = g.lineJoin = 'round'; const L = linesOf(n);
+    g.fillStyle = col(C.acc, 0.3 * sm(0.5, 1, p)); for (const q of L) g.fill(q);
+    g.strokeStyle = C.ink; g.lineWidth = w; if (p < 1) g.setLineDash([64, 64]); L.forEach((q, i) => { if (p < 1) g.lineDashOffset = 64 * (1 - clamp(p * 1.25 - i * 0.04, 0, 1)); g.stroke(q); }); g.restore();
+  }
+  function drawPic(name, [main, a, b]) {
+    let h0 = 0; for (const c of name) h0 = (h0 * 31 + c.charCodeAt(0)) >>> 0; const kind = h0 % 4, side = h0 & 16 ? 1 : -1;
+    const bub = (g, n, x, y, r, t, at, C) => { const k = calm((t - at) / 0.8); if (k <= 0) return; const yy = y + Math.sin(t * 0.8 + x) * 7; g.save(); g.globalAlpha *= k; g.fillStyle = C.acc; g.beginPath(); g.arc(x, yy, r * (0.8 + 0.2 * k), 0, 7); g.fill(); const D = light(C.acc) ? '#162536' : '#ffffff'; lineArt(g, n, x, yy, r * 1.15, 1, { ink: D, acc: D }, 1.8); g.restore(); };
+    return (g, w, h, p, t, C) => {
+      const q = clamp(t / 1.5, 0, 1), sway = Math.sin(t * 0.55) * 5;
+      if (kind === 0) {          // a disc with the companions at its shoulders
+        glow(g, 0, 0, 360, C.acc, 0.28 * p); g.fillStyle = col(C.ink, 0.1); g.beginPath(); g.arc(0, 10, 236 * (0.9 + 0.1 * p), 0, 7); g.fill();
+        lineArt(g, main, 0, 10 + sway, 300, q, C); bub(g, a, -side * 268, -128, 66, t, 0.8, C); bub(g, b, side * 268, 132, 66, t, 1.3, C);
+      } else if (kind === 1) {   // the main drawing to one side, companions stacked beside it
+        const x = -side * 150; g.fillStyle = col(C.acc, 0.16 * p); g.beginPath(); g.ellipse(x, 20, 270, 230, side * 0.3, 0, 7); g.fill();
+        lineArt(g, main, x, 10 + sway, 340, q, C); const k = calm((t - 0.6) / 0.8); g.save(); g.globalAlpha *= 0.5 * k; g.beginPath(); g.moveTo(side * 215, -118); g.lineTo(side * 215, 128); strokeIt(g, col(C.ink, 0.6), 4); g.restore(); bub(g, a, side * 215, -124, 78, t, 0.8, C); bub(g, b, side * 215, 134, 78, t, 1.3, C);
+      } else if (kind === 2) {   // standing on a hill
+        glow(g, side * 220, -170, 260, C.acc, 0.3 * p); g.fillStyle = col(C.ink, 0.12); g.beginPath(); g.moveTo(-w / 2, h / 2); g.lineTo(-w / 2, 190); g.quadraticCurveTo(-side * 60, 40 + 50 * (1 - p), w / 2, 200); g.lineTo(w / 2, h / 2); g.fill();
+        g.fillStyle = col(C.acc, 0.22); g.beginPath(); g.moveTo(-w / 2, h / 2); g.lineTo(-w / 2, 262); g.quadraticCurveTo(side * 120, 170, w / 2, 280); g.lineTo(w / 2, h / 2); g.fill();
+        lineArt(g, main, -side * 60, -28 + sway * 0.4, 300, q, C); bub(g, a, side * 262, -170, 62, t, 0.8, C); bub(g, b, -side * 330, -110, 52, t, 1.3, C);
+      } else {                   // companions travelling round a ring
+        const k = calm(t / 1.2); g.save(); g.setLineDash([4, 22]); g.beginPath(); g.ellipse(0, 0, 330, 238, 0, 0, Math.PI * 2 * k); strokeIt(g, col(C.ink, 0.45), 6); g.restore(); g.fillStyle = col(C.acc, 0.18 * p); g.beginPath(); g.arc(0, 0, 178, 0, 7); g.fill();
+        lineArt(g, main, 0, 0, 246, q, C); const r = t * 0.1 * side + (side > 0 ? 3.6 : -0.6); bub(g, a, Math.cos(r) * 330, Math.sin(r) * 238, 60, t, 0.8, C); bub(g, b, Math.cos(r + Math.PI) * 330, Math.sin(r + Math.PI) * 238, 60, t, 1.3, C);
+      }
+    };
+  }
+  const PIC_WORDS = {};
+  for (const [n, [ic, ws]] of Object.entries(PICS.pics)) { const id = SC[n] ? n + '2' : n; SC[id] = drawPic(id, ic); PIC_WORDS[id] = ws; }
   const SCENES = Object.keys(SC);
   // words that suggest a scene, for when Claude is not planning the reel
   const SCENE_WORDS = {
@@ -1600,6 +1651,19 @@ ${part.map((l, k) => (k + 1) + '. ' + l.text).join('\n')}`, { modelTier: 'defaul
     milk: 'MILK SOLID INFANT INFANTS BABY BABIES DIGEST DIET NUTRIENTS CRAVE', stature: 'STATURE FULLNESS MATURE MATURITY MEASURE CHRISTLIKE', roots: 'ROOT ROOTS ROOTED', newheart: 'REGENERATION REGENERATED STONY STONE TENDER BORN'
   };
   const WORD2SCENE = {}; for (const [k, v] of Object.entries(SCENE_WORDS)) for (const w of v.split(' ')) WORD2SCENE[w] ||= k;
+  // every word or phrase that calls for a picture -> all the pictures that suit it
+  const CALLS = new Map(), stem = w => w.replace(/'S$/, '').replace(/(?:ING|ED|ES|S|LY)$/, m => w.length - m.length >= 4 ? '' : m), call = (k, n) => { const id = k.split(' ').map(stem).join(' '); (CALLS.get(id) || CALLS.set(id, []).get(id)).push(n); };
+  for (const [k, v] of Object.entries(PIC_WORDS)) for (const w of new Set(v)) call(w, k); for (const [k, v] of Object.entries(SCENE_WORDS)) for (const w of v.split(' ')) call(w, k);
+  /* How well each picture suits a stretch of speech. Phrases count more than words, and words he uses all the time count less.
+     ws: bare words in capitals; df: how often each word comes in the whole talk. Gives [{ n, sc, i }], best first; i = the word that called for it. */
+  function matchPics(ws, df) {
+    const st = ws.map(stem), got = {}; const add = (ns, sc, i, k) => { for (const n of new Set(ns)) { const g = got[n] ||= { n, sc: 0, i, L: 1, top: 0, seen: new Set() }; if (g.seen.has(k)) continue; g.seen.add(k); g.sc += sc / Math.sqrt(g.seen.size); if (sc > g.top) { g.top = sc; g.i = i; g.L = k.split(' ').length; } } };
+    for (let i = 0; i < ws.length; i++) for (let L = 4; L >= 1; L--) {
+      if (i + L > ws.length) continue; const k = st.slice(i, i + L).join(' '), ns = CALLS.get(k); if (!ns) continue;
+      if (L > 1) add(ns, 2.2 + L, i + L - 1, k); else if (!STOP.has(ws[i])) add(ns, clamp(3.4 - Math.log2(1 + (df && df[ws[i]] || 1)) * 0.42, 0.6, 3), i, k);
+    }
+    return Object.values(got).sort((a, b) => b.sc - a.sc);
+  }
   function addSceneWords(map) { for (const [w, k] of Object.entries(map || {})) if (SC[k]) WORD2SCENE[String(w).toUpperCase()] ||= k; }
   function sceneVisual(g, b, since, dark, M) {
     const name = SC[b.a] ? b.a : 'sunrise', p = calm(since / 1.1), pw = W - 120, ph = 640, cy = 1210;
@@ -1933,6 +1997,6 @@ ${j.text}`;
     return toWords(segs);
   }
   // drawing and wording helpers shared with the full-length lesson video (video.js)
-  const kit = { SC, MOTION, WORD2ICON, WORD2SCENE, STOP, FILLER, PROPER, SERIF, MONO, clamp, calm, col, glow, rr, wrap, fitFont, img, iconImg, visual, spotify, shadowed, titleFor, bare: W_ };
+  const kit = { matchPics, SC, MOTION, WORD2ICON, WORD2SCENE, STOP, FILLER, PROPER, SERIF, MONO, clamp, calm, col, glow, rr, wrap, fitFont, img, iconImg, visual, spotify, shadowed, titleFor, bare: W_ };
   return { kit, transcriptLines, claudePunctuate, captionCues, transcriptText, toSRT, toVTT, STARTER_IDEAS, SCENES, addSceneWords, buildIdeas, ideasText, ideasWords, plainTranscript, audioCtx, runningCtx, parseGlossary, applyGlossary, claudeSpell, parseTimes, autoBeats, beatsToText, textToBeats, hostPhoto, voices, voiceAt, BEDS, makeBed, decodeTrack, cropPhoto, lenRange, fromSegs, fromSubtitles, transcribe, heuristicHighlights, claudeHighlights, applyFixes, retime, iconsFor, THEMES, CTA, ICONS, ready, palette, build, frame, play, record, fmt, END, W, H };
 })();
