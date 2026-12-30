@@ -633,7 +633,7 @@ ${part.map((l, k) => (k + 1) + '. ' + l.text).join('\n')}`, { modelTier: 'defaul
     return iconCache[k].complete && iconCache[k].naturalWidth ? iconCache[k] : null;
   }
   async function ready(themeKey) {
-    await Promise.all(['900 80px Montserrat', '800 80px Montserrat', '500 80px Montserrat', '400 20px "Space Mono"', 'italic 400 80px "DM Serif Display"', '700 20px "Space Mono"', '400 80px Anton', '400 80px "Archivo Black"'].map(f => document.fonts.load(f).catch(() => {})));
+    await Promise.all(['900 80px Montserrat', '800 80px Montserrat', '500 80px Montserrat', '400 80px Anton', '400 80px "Archivo Black"'].map(f => document.fonts.load(f).catch(() => {})));
     const all = Object.keys(IMG).map(k => { img(k); return images[k]; });
     const t = THEMES[themeKey]; Object.keys(ICONS).forEach(n => { iconImg(n, t.icon); iconImg(n, t.hi); iconImg(n, '#ffffff'); iconImg(n, '#141414'); iconImg(n, MOTION[themeKey].dark[1]); });
     await Promise.all([...all, ...Object.values(iconCache)].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
@@ -811,7 +811,7 @@ ${part.map((l, k) => (k + 1) + '. ' + l.text).join('\n')}`, { modelTier: 'defaul
     'acad-navy': { dark: ['#1d4266', '#0e2132'], light: '#eef1f5', accD: '#f06023', accL: '#f06023', inkL: '#0e2132', blob: '#f06023' },
     'acad-paper': { dark: ['#13304a', '#08141f'], light: '#ffffff', accD: '#f06023', accL: '#f06023', inkL: '#0e2132', blob: '#f9b48f' }
   };
-  const MONO = '"Space Mono", ui-monospace, monospace', SERIF = '"DM Serif Display", Georgia, serif';
+  const MONO = 'Montserrat', SERIF = 'Montserrat';
   const calm = t => 1 - Math.pow(1 - clamp(t, 0, 1), 5);
   let grainTile = null;
   function grain(g) {
@@ -915,7 +915,7 @@ ${part.map((l, k) => (k + 1) + '. ' + l.text).join('\n')}`, { modelTier: 'defaul
       if (t < w.s - 0.02) break;
       const a = calm((t - w.s) / 0.3), isBig = st.bigSet.has(w.s.toFixed(2)) && y < 640;
       if (isBig) {
-        const word = w.w.charAt(0) + w.w.slice(1).toLowerCase(), bs = fitFont(g, word, SERIF, 'italic 400', maxW, 1, 168, 70).size; g.font = `italic 400 ${bs}px ${SERIF}`;
+        const word = w.w.charAt(0) + w.w.slice(1).toLowerCase(), bs = fitFont(g, word, SERIF, '900', maxW, 1, 150, 64).size; g.font = `900 ${bs}px ${SERIF}`;
         if (x > x0) { x = x0; y += lh; } y += bs * 0.78;
         g.save(); g.globalAlpha = a; g.fillStyle = acc; g.translate(0, (1 - a) * 16); g.fillText(word, x0, y); g.restore();
         y += size + 24; x = x0; continue;
@@ -1671,11 +1671,11 @@ ${j.text}`;
       g.fillStyle = cardInk; g.globalAlpha *= 0.8; g.font = `700 24px ${MONO}`; g.textAlign = 'left'; g.fillText(b.a.toUpperCase(), -W / 2 + 110, -h / 2 + 64); g.globalAlpha = calm(since / 0.5);
       g.font = `900 72px Montserrat`; lines.forEach((l, i) => g.fillText(l, -W / 2 + 110, -h / 2 + 150 + i * 80));
     } else if (b.kind === 'verse') {
-      g.translate(W / 2, cy); g.font = `italic 400 58px ${SERIF}`; const vq = b.b.toLowerCase().replace(/^./, c => c.toUpperCase()), lines = wrap(g, '“' + vq + '”', W - 260).slice(0, 4), h = 230 + lines.length * 64;
+      g.translate(W / 2, cy); g.font = `600 50px ${SERIF}`; const vq = b.b.toLowerCase().replace(/^./, c => c.toUpperCase()), lines = wrap(g, '“' + vq + '”', W - 260).slice(0, 4), h = 230 + lines.length * 64;
       shadowed(g, () => { g.fillStyle = cardBg; rr(g, -W / 2 + 60, -h / 2, W - 120, h, 34); g.fill(); });
       const I = iconImg('book-open', '#ffffff'); g.fillStyle = acc; rr(g, -W / 2 + 100, -h / 2 + 40, 96, 96, 24); g.fill(); if (I) g.drawImage(I, -W / 2 + 116, -h / 2 + 56, 64, 64);
       g.fillStyle = cardInk; g.font = '900 64px Montserrat'; g.textAlign = 'left'; g.fillText(b.a.toUpperCase(), -W / 2 + 224, -h / 2 + 112);
-      g.fillStyle = '#ffffff'; g.font = `italic 400 58px ${SERIF}`; lines.forEach((l, i) => g.fillText(l, -W / 2 + 110, -h / 2 + 224 + i * 66));
+      g.fillStyle = '#ffffff'; g.font = `600 50px ${SERIF}`; lines.forEach((l, i) => g.fillText(l, -W / 2 + 110, -h / 2 + 224 + i * 66));
     } else if (b.kind === 'tags') {
       const items = b.b.split(',').map(s => s.trim().toUpperCase()).filter(Boolean).slice(0, 3), icon = ICONS[b.a] ? b.a : 'sparkles';
       const x0 = 90, y0 = cy - (items.length - 1) * 70; const ip = 0.85 + 0.15 * calm(since / 0.6);
@@ -1932,5 +1932,7 @@ ${j.text}`;
     }
     return toWords(segs);
   }
-  return { transcriptLines, claudePunctuate, captionCues, transcriptText, toSRT, toVTT, STARTER_IDEAS, SCENES, addSceneWords, buildIdeas, ideasText, ideasWords, plainTranscript, audioCtx, runningCtx, parseGlossary, applyGlossary, claudeSpell, parseTimes, autoBeats, beatsToText, textToBeats, hostPhoto, voices, voiceAt, BEDS, makeBed, decodeTrack, cropPhoto, lenRange, fromSegs, fromSubtitles, transcribe, heuristicHighlights, claudeHighlights, applyFixes, retime, iconsFor, THEMES, CTA, ICONS, ready, palette, build, frame, play, record, fmt, END, W, H };
+  // drawing and wording helpers shared with the full-length lesson video (video.js)
+  const kit = { SC, MOTION, WORD2ICON, WORD2SCENE, STOP, FILLER, PROPER, SERIF, MONO, clamp, calm, col, glow, rr, wrap, fitFont, img, iconImg, visual, spotify, shadowed, titleFor, bare: W_ };
+  return { kit, transcriptLines, claudePunctuate, captionCues, transcriptText, toSRT, toVTT, STARTER_IDEAS, SCENES, addSceneWords, buildIdeas, ideasText, ideasWords, plainTranscript, audioCtx, runningCtx, parseGlossary, applyGlossary, claudeSpell, parseTimes, autoBeats, beatsToText, textToBeats, hostPhoto, voices, voiceAt, BEDS, makeBed, decodeTrack, cropPhoto, lenRange, fromSegs, fromSubtitles, transcribe, heuristicHighlights, claudeHighlights, applyFixes, retime, iconsFor, THEMES, CTA, ICONS, ready, palette, build, frame, play, record, fmt, END, W, H };
 })();

@@ -45,7 +45,7 @@ tail='''<button class="btn pink" id="upd" hidden>New version ready. Tap to updat
 <script>
 {
   const CORE = ['asr/sherpa-onnx-asr.js','asr/sherpa-onnx-vad.js','asr/sherpa-onnx-wasm-main-vad-asr.js','asr/sherpa-onnx-wasm-main-vad-asr.wasm',
-    ...[0,1,2,3,4,5].map(i => 'asr/model.part' + i + '.wasm'),'spk/ort.bundle.min.js','spk/ort-wasm-simd-threaded.wasm',...[0,1,2].map(i => 'spk/voice.part' + i + '.wasm')];
+    ...[0,1,2,3,4,5].map(i => 'asr/model.part' + i + '.wasm'),'spk/ort.bundle.min.js','spk/ort-wasm-simd-threaded.wasm',...[0,1,2].map(i => 'spk/voice.part' + i + '.wasm'),'bible/kjv.json','bible/bsb.json','video/mediabunny.min.js','video/mediabunny-aac-encoder.min.js'];
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').then(reg => {
       const upd = document.getElementById('upd');
@@ -57,7 +57,7 @@ tail='''<button class="btn pink" id="upd" hidden>New version ready. Tap to updat
     // offline models
     const box = document.getElementById('offl'), b = document.getElementById('offb'), s = document.getElementById('offs');
     box.hidden = false;
-    const check = async () => { try { const c = await caches.open('cf-models'); const have = await Promise.all(CORE.map(u => c.match(u))); if (have.every(Boolean)) { b.hidden = true; s.textContent = 'Reels are ready to make offline.'; } } catch (e) {} };
+    const check = async () => { try { const c = await caches.open('cf-models'); const have = await Promise.all(CORE.map(u => c.match(u))); if (have.every(Boolean)) { b.hidden = true; s.textContent = 'Reels and videos are ready to make offline.'; } } catch (e) {} };
     check();
     b.onclick = async () => {
       b.disabled = true; let got = 0;
@@ -90,7 +90,7 @@ self.addEventListener('fetch', e => {{
   const r = e.request; if (r.method !== 'GET') return;
   const u = new URL(r.url);
   if (u.origin === location.origin) {{
-    if (/\\/(asr|spk)\\//.test(u.pathname)) {{            // big model files: cache once, keep
+    if (/\\/(asr|spk|bible|video)\\//.test(u.pathname)) {{            // big model files: cache once, keep
       e.respondWith(caches.open(MODELS).then(async c => (await c.match(r, {{ ignoreSearch: true }})) || fetch(r).then(res => {{ if (res.ok) c.put(r, res.clone()); return res; }})));
       return;
     }}
