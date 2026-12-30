@@ -1208,11 +1208,17 @@ ${part.map((l, k) => (k + 1) + '. ' + l.text).join('\n')}`, { modelTier: 'defaul
   function applyFixes(words, fixes) {
     const out = words.map(w => ({ ...w }));
     for (const f of fixes) {
-      const wrong = String(f.wrong).toUpperCase().split(/\s+/).filter(Boolean), right = String(f.right).toUpperCase();
+      const wrong = String(f.wrong).toUpperCase().split(/\s+/).filter(Boolean);
       if (!wrong.length) continue;
       for (let i = 0; i + wrong.length <= out.length; i++) {
         if (wrong.every((w, k) => out[i + k].w.replace(/[^A-Z0-9']/g, '') === w.replace(/[^A-Z0-9']/g, ''))) {
-          const z = out[i + wrong.length - 1]; out[i].w = right; out[i].d = String(f.right) + endMark(z.d); if (/^[a-z]/.test(f.right) && i && /[.?!]$/.test(out[i - 1].d || '')) out[i].d = out[i].d.charAt(0).toUpperCase() + out[i].d.slice(1); out[i].e = z.e; out.splice(i + 1, wrong.length - 1);
+          // one entry per word, so that Bible names and verse numbers in the correction are still found
+          const a = out[i], z = out[i + wrong.length - 1], show = String(f.right).trim().split(/\s+/).filter(Boolean), dur = (z.e - a.s) / (show.length || 1);
+          if (!show.length) continue;
+          show[show.length - 1] += endMark(z.d); if (i && /[.?!]$/.test(out[i - 1].d || '')) show[0] = show[0].charAt(0).toUpperCase() + show[0].slice(1);
+          const same = show.length === wrong.length;
+          out.splice(i, wrong.length, ...show.map((d, k) => { const o = same ? out[i + k] : a; return { ...o, w: d.toUpperCase().replace(/[^A-Z0-9'&.-]/g, '').replace(/^[-'.]+|[-'.]+$/g, '') || d.toUpperCase(), d, s: same ? o.s : a.s + dur * k, e: same ? o.e : a.s + dur * (k + 1) }; }));
+          i += show.length - 1;
         }
       }
     }
