@@ -44,8 +44,9 @@ assert 'src="lame.min.js"' in page
 tail='''<button class="btn pink" id="upd" hidden>New version ready. Tap to update</button>
 <script>
 {
-  const CORE = ['asr/sherpa-onnx-asr.js','asr/sherpa-onnx-vad.js','asr/sherpa-onnx-wasm-main-vad-asr.js','asr/sherpa-onnx-wasm-main-vad-asr.wasm',
-    ...[0,1,2,3,4,5].map(i => 'asr/model.part' + i + '.wasm'),'spk/ort.bundle.min.js','spk/ort-wasm-simd-threaded.wasm',...[0,1,2].map(i => 'spk/voice.part' + i + '.wasm'),'bible/kjv.json','bible/bsb.json','video/mediabunny.min.js','video/mediabunny-aac-encoder.min.js'];
+  let small = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1); try { const k = localStorage.getItem('cf-asr'); if (k) small = k === 'small'; } catch (e) {}
+  const CORE = ['asr/sherpa-onnx-asr.js','asr/sherpa-onnx-vad.js','asr/sherpa-onnx-wasm-main-vad-asr.wasm',
+    ...(small ? ['asr/sherpa-onnx-wasm-main-vad-asr.js',...[0,1,2,3,4,5].map(i => 'asr/model.part' + i + '.wasm')] : ['asr/sherpa-onnx-wasm-main-vad-asr-best.js',...[0,1,2,3,4,5,6,7,8,9].map(i => 'asr/best.part' + i + '.wasm')]),'spk/ort.bundle.min.js','spk/ort-wasm-simd-threaded.wasm',...[0,1,2].map(i => 'spk/voice.part' + i + '.wasm'),'bible/kjv.json','bible/bsb.json','video/mediabunny.min.js','video/mediabunny-aac-encoder.min.js'];
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').then(reg => {
       const upd = document.getElementById('upd');

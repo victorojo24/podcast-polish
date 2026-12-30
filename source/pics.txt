@@ -1,0 +1,169 @@
+# name | main icon, side icon, side icon | words and phrases that call for it (phrases beat single words). Icons: lucide (ISC licence).
+alarm|alarm-clock,sun,coffee|wake up,wake,early morning,every morning,wake up early,alarm
+calendar|calendar-days,check,clock|week,weeks,weekly,schedule,monday,days,six weeks,calendar
+daily|repeat,sun,moon|daily,habit,habits,every day,routine,consistent,consistency,consistently,discipline,daily habits
+clock|clock,hourglass,calendar|time,minutes,hour,hours,moment,spend time
+course|graduation-cap,book-open,notebook-pen|course,training,class,academy,school,lesson,lessons,curriculum,leadership training
+manual|notebook-pen,book-open,pencil|manual,workbook,notebook,notes,write down,take notes,journal,assignment
+headset|headphones,play,mic|audio,listen,listening,episode,episodes,podcast,recording
+mic|mic,audio-lines,podcast|speaking,speaker,introduce,introduction,welcome,i am victor
+mentor|users-round,message-circle,hand-helping|mentor,mentors,mentoring,mentors guiding,mentors guiding you,guide you,teacher,coach,one on one
+team|users,handshake,heart|team,leaders,leadership,together,group,leader
+handshake|handshake,heart,users|relationship,agreement,agree,partnership,commit,commitment,covenant,friendship,partner
+question|message-circle-question-mark,search,lightbulb|question,questions,ask yourself,wonder,why do,ask yourself,is this for me,wondering
+idea|lightbulb,sparkles,brain|understand,understanding,insight,idea,illumination,revelation,realize,learn,learning,know
+mind|brain,refresh-cw,lightbulb|mind,think,thinking,thoughts,mindset,renewing,renew your mind,consciousness,reason
+eyes|eye,sparkles,sun|see,seeing,eyes,look,looking,behold,watch
+ears|ear,audio-lines,message-circle|hear,hearing,voice,hears,hear god,his voice
+search|search,book-open,map-pin|search,seek,seeking,find,finding,discover,looking for
+map|map,map-pin,compass|map,guide,guides,guidance,plan for,where we are going,destination,direction,navigate
+compass|compass,map,star|lead,leading,leads,led by,direct,guided,led by the spirit
+signpost|signpost,footprints,map-pin|choose,choice,choices,decision,decide,decisions,two ways,which way
+footsteps|footprints,map-pin,flag|walk with god,walking,steps,step by step,follow,following,journey
+runner|person-running,flag,timer|run,running,race,pursue,pursuit,chase,runs
+flag|flag,mountain,footprints|finish,start,beginning,milestone,starting,first step
+bridge|waypoints,heart-handshake,cross|reconciled,reconciliation,reconcile,bridge,mediator,separated,separation,between god
+buildings|building-2,hammer,ruler|building,structure,builder,built upon,building on,master builder,masterbuilder,construct
+bricks|brick-wall,hammer,trowel|brick,bricks,lay,laying,laid,layer,wall
+blueprint|drafting-compass,ruler,house|design,designed,blueprint,pattern,architect,plan
+tools|hammer,wrench,ruler|tools,tool,work,working,equip,equipped,skill,labor
+testfire|flame,gem,brick-wall|gold,silver,precious,precious stones,tested,tried,wood,hay,stubble,refine,refined
+gem|gem,sparkles,heart|value,valuable,treasure,worth,precious,treasured
+collapse|house-crack-ground,cloud-lightning,triangle-alert|collapse,fall,falls,fell,crumble,sinking,sand,shake,shaken,shaky
+umbrella|umbrella,cloud-rain,sun|cover,covering,covered,shelter,refuge,hide
+lightning|cloud-lightning,cloud-rain,wind|thunder,attack,attacks,trial,trials,tribulation,hardship,suffer,suffering
+rain|cloud-rain,sprout,droplets|rain,pour,poured,outpouring,shower
+rainbow|rainbow,cloud,sun|rainbow,after the storm,new day
+lifebuoy|life-buoy,waves,hand-helping|rescue,rescued,save,saves,save us,drown,help,helper,helps
+lighthouse|lighthouse,waves,moon|beacon,guiding light,shine,shines,lighten
+sun|sun,cloud,sparkles|sun,bright,brightness,glory,glorious,radiant,day
+moon|moon,star,cloud|night,nights,evening,midnight,sleep,rest,tonight
+flashlight|flashlight,footprints,key-round|darkness,dark,expose,hidden,reveal,revealed
+battery|battery-charging,zap,plug|recharge,recharged,energy,drained,exhausted,strengthen,strengthened
+power|zap,sparkles,flame|power,powerful,mighty,anointed,miracle,miracles,dunamis
+plug|plug-zap,zap,lightbulb|connect,connected,connection,plugged,source,flow,flows
+link|link,heart,users|joined,join,united,union,oneness,one with,attached,unity
+unlink|unlink,heart-crack,triangle-alert|separate,cut off,disconnected,apart from,without me,without him
+lockopen|lock-open,key-round,sparkles|unlock,release,released,loose,loosed,set free,liberty
+lock|lock,shield,key-round|locked,lock,bound,stuck,trap,trapped,slave,slavery
+gift|gift,heart,sparkles|gift,gifts,give,gives,given,giving,receive,received,free gift,blessing,blessings
+hands-give|hand-heart,gift,users|generous,generosity,share,sharing,donate,offering,help others
+mercy|hand-heart,heart,cross|grace,mercy,merciful,gracious,by grace,undeserved
+brokenheart|heart-crack,cloud-rain,bandage|broken,brokenhearted,hurt,hurting,pain,painful,wound,wounded,grief,sorrow
+healheart|heart-pulse,bandage,sparkles|alive,life,living,lives,heartbeat,quickened,made alive
+bandage|bandage,heart-plus,stethoscope|heal,healed,healing,restore,restored,recover
+medicine|stethoscope,heart-pulse,pill|doctor,medicine,sick,sickness,disease,hospital,prescription
+smile|smile,sun,music|joy,joyful,happy,happiness,glad,rejoice,laugh,delight
+sad|frown,cloud-rain,heart-crack|sad,sadness,depressed,depression,discouraged,discouragement,despair,lonely
+anger|angry,flame,triangle-alert|angry,anger,wrath,bitterness,offense,offended
+peace|bird,leaf,cloud|peace,peaceful,calm,still,gentle,gentleness,comfort,comforts
+music|music,mic-vocal,heart|worship,praise,sing,singing,song,songs,music,thanksgiving,thank,thankful,gratitude
+party|party-popper,cake,music|celebrate,celebration,feast,birthday,congratulations
+baby|baby,heart,milk|baby,babies,newborn,infant,child,birth,babes
+family|house-heart,users-round,heart|family,household,home,parents,adopted,adoption,belong,sons and daughters
+children|users-round,crown,heart|children of god,child of god,children,sons,daughters,kids,heirs,heir
+father|hand-heart,crown,house-heart|father,dad,daddy,abba,our father
+friends|messages-square,coffee,smile|friend,friends,conversation,talk to,talking,talk,chat
+phone|smartphone,bell-ring,triangle-alert|phone,social media,instagram,scroll,notification,distract,distracted,distraction,screen
+tv|tv,play,clock|television,tv,movie,movies,entertainment,netflix
+prayer|person-standing,cloud,sparkles|pray,prayer,praying,prayed,intercede,intercession,prays
+quiet|armchair,book-open,lamp|quiet time,quiet,devotion,devotional,alone with god,secret place,closet,meditate,meditation
+bookmark|book-open,bookmark,search|study,read,reading,verse,verses,chapter,passage,scriptures
+library|library,book-open,search|books,book,old testament,new testament,library,history
+scroll|scroll-text,feather,landmark|law,prophets,prophet,prophecy,commandment,commandments,written,moses,scroll
+letter|mail-open,feather,scroll|letter,letters,wrote,write,epistle,paul said,paul,paul wrote,apostle
+quote|quote,book-open,message-circle|said,says,word,words,quote,saying,statement
+memory|bookmark-check,brain,book-open|memorize,memory,memory verse,remember,remembering,remind,forget,meditate on
+sword|sword,shield,book-open|sword,sword of the spirit,weapon,weapons,fight,fighting,battle,warfare,war
+swords|swords,shield,flag|enemy,devil,satan,resist,opponent,struggle,adversary,conquer
+armor|shield-check,sword,hard-hat|armor,armour,defend,protection,guard,protected,helmet
+trophy|trophy,star,medal|victory,victorious,win,winning,overcome,overcomer,conquerors,reward,prize,success
+medal|medal,flag,star|faithful,well done,faithfulness,award,honor,honour
+crown|crown,sparkles,landmark|king,kingdom,reign,throne,royal,majesty,sovereign,lordship
+castle|castle,flag,shield|fortress,stronghold,strong tower,castle,kingdom of god
+scale|scale,gavel,book-open|righteous,righteousness,justice,just,judge,judged,judgment,justified,justification
+gavel|gavel,scale,check|guilty,condemnation,condemned,not guilty,court,verdict,penalty
+debt|receipt,coins,check|debt,paid,pay,price,paid the price,cost,owe,ransom,redeemed,redeem,purchased
+coins|coins,wallet,hand-coins|money,rich,riches,wealth,finances,poor,poverty,prosper,prosperity
+eraser|eraser,sparkles,check|forgive,forgiven,forgiveness,erase,blot,wiped,cleared,sins are
+stain|droplet,shirt,sparkles|sin,sins,sinful,stain,filthy,dirty,guilt,shame,sinner,sinners
+shower|shower-head,droplets,sparkles|wash,washed,cleanse,cleansed,clean,pure,purify,purity,sanctified,sanctification,holiness
+newclothes|shirt,sparkles,sun|put on,clothed,garment,robe,new man,new self,old man
+butterfly|refresh-cw,sparkles,leaf|transform,transformed,transformation,change,changed,changes,new creature,become new
+newcreation|sparkles,sprout,heart|new creation,new,all things new,born again,born-again,new life,new birth,recreated
+identity|fingerprint,id-card,sparkles|identity,who you are,who i am,who we are,in christ,image,image of god
+mirror|mirror-round,eye,book-open|mirror,reflect,reflection,see yourself,likeness
+dna|dna,heart,sprout|nature,divine nature,dna,inherit,inheritance,god's nature
+body|person-standing,brain,heart|body,soul,flesh,soul and body,spirit soul and body,human,man
+muscle|biceps-flexed,dumbbell,zap|strong,strength,exercise,train,muscles,effort,practice,practise
+climb|mountain,flag,footprints|climb,higher,challenge,challenges,overcoming,obstacle,obstacles,difficult
+stairs|trending-up,footprints,flag|progress,improve,increase,level,levels,process,stage,stages,gradual,going deeper
+growth|sprout,droplets,sun|grow,growing,growth,grows,mature,maturity,develop,spiritual growth
+flower|flower-2,sun,droplets|bloom,flourish,blossom,beautiful,beauty,garden
+wheat|wheat,sun,tractor|harvest,reap,sow,sowing,provision,provide,crop,farmer
+fruit|apple,leaf,tree-deciduous|fruit,fruits,fruitful,bear fruit,fruit of the spirit,produce,productive
+grapes|grape,leaf,scissors|vine,branches,prune,abide,abiding,remain in me
+tree|tree-deciduous,sun,droplets|tree,planted,like a tree,trees,oak
+fallentree|apple,tree-deciduous,triangle-alert|adam,eve,garden of eden,eden,the fall,tempt,temptation,tempted,serpent
+bread|utensils,wheat,milk|eat,eating,food,feed,feeding,hungry,hunger,meal,meals,diet,nourish,spiritual food
+fire|flame-kindling,wind,sparkles|fire,burning,passion,zeal,fervent,fervency,stir,stir up,on fire
+wind|wind,cloud,feather|breath,breathe,breathed,wind,rushing wind,moves,moving
+oil|flask-conical,flame,droplet|oil,anoint,anointing,vessel,vessels,container
+water|glass-water,droplets,waves|water,thirsty,thirst,drink,living water,rivers,filled,filling,fill,overflow
+baptism|waves,droplets,bird|baptism,baptized,baptize,holy spirit baptism,immersed,baptism of the holy spirit
+tongues|flame,messages-square,wind|tongues,speaking in tongues,pray in tongues,utterance,language
+teacher|presentation,lightbulb,book-open|teach,teaches,teaching,taught,explain,explains,instruct,instruction,doctrine
+megaphone|megaphone,users,map-pin|preach,preaching,proclaim,announce,declare,confess,confession,declaration,testify,testimony
+globe|globe,plane,users|world,nations,mission,missions,everyone,earth,global,evangelism,the lost
+send|send,globe,map-pin|send,sent,go,going out,commission,great commission,ambassador,ambassadors
+newspaper|newspaper,megaphone,sparkles|news,good news,gospel,message,story,report
+church|church,users,heart|church,local church,congregation,assembly,ministry,pastor,sunday,service,the body of christ
+serve|hand-platter,heart,users|serve,serving,servant,service,ministering,humble,humility
+crowd|users-round,heart,church|people,believers,believer,community,fellowship,brothers,brethren,one another,everybody,folks
+temple|landmark,flame,sparkles|temple,dwell,dwells,dwelling,indwell,lives in you,inside you,tabernacle,presence
+tent|tent-tree,flame-kindling,moon|wilderness,desert,israel,israelites,exodus,tent,abraham
+knock|door-open,sun,hand|door,open door,opportunity,enter,access,knock,invite,invitation,open
+closeddoor|door-closed,lock,key-round|closed,shut,barrier,blocked,hindrance,hindrances,hinder
+keys|key-round,lock-open,door-open|key,keys,secret,authority,principle,principles
+rocket|rocket,star,cloud|launch,purpose,destiny,calling,called,assignment,potential,take off
+target|target,goal,flag|focus,focused,goal,goals,aim,priority,priorities,first place,main thing
+puzzle|puzzle,lightbulb,check|piece,pieces,part,fits,complete,completed,completeness,whole,put together
+checklist|list-checks,pencil,flag|list,first,second,third,number one,points,practical,three things,steps to
+warning|triangle-alert,octagon-x,eye|careful,warning,danger,dangerous,beware,mistake,mistakes,problem,wrong,error,deceived
+stop|octagon-x,hand,triangle-alert|stop,quit,never,do not,refuse,avoid
+check|circle-check-big,thumbs-up,star|true,truth,yes,amen,right,correct,confirm,sure,assurance,certain,proof,evidence
+magnet|magnet,heart,users|draw,draws,drawn,attract,desire,desires,closer,closer to god,draw near,near
+anchor|anchor,waves,ship|anchor,anchored,stand firm,steadfast,hold on,hope,trust,trusting,trusted
+ship|sailboat,waves,wind|boat,ship,sea,sail,sailing,peter,storm on the sea
+fishing|fish,ship,waves|fish,fishermen,fishing,catch,fishers of men
+sheep|hiking-stick,heart,map-pin|shepherd,sheep,good shepherd,lost sheep,flock
+hourglass|hourglass,clock,leaf|wait,waiting,patience,patient,delay,endure,endurance,long suffering
+seasons|leaf,snowflake,sun|season,seasons,winter,summer,temporary
+infinity|infinity,sun,cloud|eternal,eternity,forever,everlasting,eternal life,unending,always
+heaven|cloud,sun,star|heaven,heavens,heavenly,heavenly places,above,ascended,seated
+grave|tombstone,sunrise,sparkles|death,dead,died,die,buried,grave,tomb,raised,rose,resurrection,rose again
+crossicon|cross,sun,heart|cross,jesus died,crucified,sacrifice,blood,calvary,lamb of god,substitute,on the cross
+salvation|life-buoy,cross,heart|salvation,saved,savior,saviour,redemption,be saved,deliver,delivered
+faith|mountain,sparkles,sprout|faith,believe,believing,believed,by faith,have faith,mustard seed
+exchange|arrow-left-right,cross,heart|exchange,exchanged,instead,place,in our place,trade
+promise|star,scroll-text,check|promise,promises,promised,fulfilled,fulfill,keep his word
+starry|sparkles,moon,telescope|stars,creation,created,creator,universe,made the heavens,god created,in the beginning
+science|telescope,atom,globe|science,discoveries,study the world,evidence of god
+three|triangle,crown,bird|trinity,three in one,godhead,father son and holy spirit
+dove|bird,sparkles,flame|holy spirit,holy ghost,spirit of god,comforter,the spirit
+wisdom|feather,lightbulb,book-open|wisdom,wise,proverbs,solomon,knowledge,discern,discernment
+road|milestone,footprints,map|road,path,way,narrow,highway,the way
+car|car,map-pin,fuel|drive,driving,car,travel,traffic
+work|briefcase-business,laptop,clock|job,career,office,business,busy,busyness,boss
+money-first|wallet,scale,heart|tithe,treasures,where your treasure is,steward,stewardship
+student|backpack,book-open,graduation-cap|student,students,college,university,campus,exam,studying
+bed|bed,alarm-clock,moon|bed,sleeping,lazy,tired,weary,oversleep
+coffee|coffee,book-open,sun|coffee,tea,breakfast,morning,mornings
+email|bell-ring,mail,clock|reminder,reply,urgent,respond,response,answer,answers,answered
+camera|camera,image,eye|picture,pictures,imagine,imagination,vision,visual,example,illustration
+balance|scale,heart,clock|balance,compare,comparison,difference,different,versus,rather
+weights|dumbbell,trending-up,flame|workout,gym,weights,training yourself,godliness
+seedling|sprout,plant-pot,sun|seed,seeds,plant,small,little by little,small beginnings
+root|tree-pine,layers,droplets|root,roots,rooted,deep,deeper,depth,rooted and grounded,grounded
+foundation|layers,house,anchor|foundation,solid foundation,basics,basic,fundamentals,cornerstone,rock,solid
+house|house,hammer,anchor|house,houses,build,builds,wise man built
