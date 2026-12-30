@@ -189,6 +189,7 @@ html{-webkit-text-size-adjust:100%;touch-action:manipulation}
 /*BIBLE*/
 </script>
 <script>
+/*IDENT*/
 /*VIDEO*/
 </script>
 <script>
@@ -1222,7 +1223,10 @@ function videoPanel(f, { src, getT, gloss, txShow }) {
     <div><label for="${id}-vv">Bible version on screen</label><select id="${id}-vv"><option value="auto">Closest to what I read (KJV or BSB)</option><option value="kjv">King James Version</option><option value="bsb">Berean Standard Bible (modern English)</option></select></div>
     <div><label for="${id}-vm">Background music</label><select id="${id}-vm"><option value="">None</option>${Object.entries(Reel.BEDS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
   </div>
-  <div class="bar"><label class="row" style="margin:0"><input type="checkbox" id="${id}-vc" checked> Captions</label><label class="row" style="margin:0"><input type="checkbox" id="${id}-vp" checked> My photo on the title</label><button class="btn" id="${id}-vgo">Plan the video</button></div>
+  <div class="bar"><label class="row" style="margin:0"><input type="checkbox" id="${id}-vc" checked> Captions</label><label class="row" style="margin:0"><input type="checkbox" id="${id}-vp" checked> My photo on the title</label></div>
+  <div class="bar"><span>Academy logo animation:</span><label class="row" style="margin:0"><input type="checkbox" id="${id}-vlo"> Before the video</label><label class="row" style="margin:0"><input type="checkbox" id="${id}-vlc"> After the video</label><button class="btn ghost" id="${id}-vlp">Watch the animation</button></div>
+  <div class="vstage" id="${id}-vlb" hidden><canvas></canvas></div>
+  <div class="bar"><button class="btn" id="${id}-vgo">Plan the video</button></div>
   <div class="prog" hidden><i></i></div><div class="status" aria-live="polite"></div>
   <div class="vout" hidden>
     <div class="vstage"><canvas></canvas></div>
@@ -1246,8 +1250,21 @@ function videoPanel(f, { src, getT, gloss, txShow }) {
   const T0 = () => mine === 'polished' ? f.mp3off || 0 : 0;             // where the talk starts in the player's sound
   function build(off = 0, tail = 0) {
     const pl = Lesson.textPlan(v('-vtx').value), host = f.people[0] || {}, lines = f.TX && f.TX.T === f.T && f.TX.tidy ? f.TX.lines : Reel.transcriptLines(f.T, gloss());
-    return Lesson.build({ shape: v('-vf').value, themeKey: v('-vth').value, title: v('-vt').value.trim(), series: v('-vs').value.trim(), host: (host.name || '').trim(), photo: v('-vp').checked ? host.photo : null, dur: talk(), off, tail, beats: pl.beats, sections: pl.sections, passages: S.passages, version: v('-vv').value, lines, caps: v('-vc').checked });
+    return Lesson.build({ shape: v('-vf').value, themeKey: v('-vth').value, title: v('-vt').value.trim(), series: v('-vs').value.trim(), host: (host.name || '').trim(), photo: v('-vp').checked ? host.photo : null, dur: talk(), off, tail, beats: pl.beats, sections: pl.sections, passages: S.passages, version: v('-vv').value, lines, caps: v('-vc').checked, closing: v('-vlc').checked && acad() });
   }
+  // the Academy logo clip: on for the Academy themes, off for the podcast, until a person chooses
+  const acad = () => Reel.THEMES[v('-vth').value].group === 'academy', logos = () => { for (const [k, n] of [['-vlo', 'before'], ['-vlc', 'after']]) { const s = LS.get('cf-v-logo-' + n + (acad() ? '' : '-pod')); v(k).checked = s ? s === '1' : acad(); } };
+  logos(); for (const [k, n] of [['-vlo', 'before'], ['-vlc', 'after']]) v(k).addEventListener('change', () => { LS.set('cf-v-logo-' + n + (acad() ? '' : '-pod'), v(k).checked ? '1' : '0'); refresh(); }); v('-vth').addEventListener('change', logos);
+  let clip = null; const clipEnd = () => { if (!clip) return; const c = clip; clip = null; try { c.n.stop(); } catch (e) {} v('-vlb').hidden = true; v('-vlp').textContent = 'Watch the animation'; };
+  v('-vlp').addEventListener('click', async () => {
+    if (clip) return clipEnd(); au.pause(); v('-vlp').disabled = true;
+    try {
+      const go = Reel.runningCtx(); await Lesson.ready(v('-vth').value); const ac = await go, D = await Ident.sound(ac.sampleRate, 2), b = ac.createBuffer(2, D[0].length, ac.sampleRate), n = ac.createBufferSource(); D.forEach((d, i) => b.copyToChannel(d, i)); n.buffer = b; n.connect(ac.destination);
+      const box = v('-vlb'), c = box.querySelector('canvas'), [w, h] = Lesson.SIZES[v('-vf').value]; c.width = w / 2; c.height = h / 2; box.className = 'vstage ' + v('-vf').value; box.hidden = false; v('-vlp').textContent = 'Close'; const t0 = ac.currentTime + 0.06, me = clip = { n }; n.start(t0);
+      const step = () => { if (clip !== me || !V.isConnected) return; Ident.draw(c.getContext('2d'), c.width, c.height, Math.min(Ident.DUR, Math.max(0, ac.currentTime - t0))); if (ac.currentTime - t0 < Ident.DUR) requestAnimationFrame(step); }; step();
+    } catch (e) { console.error(e); st.textContent = 'The animation could not play in this browser.'; }
+    v('-vlp').disabled = false;
+  });
   const now = () => Math.max(0, au.currentTime - T0());
   function draw() { if (!R) return; const t = now(); Lesson.frame(cv.getContext('2d'), R, Math.min(t, R.total - 0.1)); if (document.activeElement !== v('-vsk') || !au.paused) v('-vsk').value = t; v('-vtm').textContent = fmt(t) + ' / ' + fmt(talk()); V.querySelector('.vnow').textContent = Lesson.clock(t); }
   const loop = () => { raf = 0; if (au.paused || !V.isConnected) return; draw(); raf = requestAnimationFrame(loop); };
@@ -1322,8 +1339,8 @@ function videoPanel(f, { src, getT, gloss, txShow }) {
       const sound = async sink => { const j = joiner(sink, io, sr), blk = sr * 10; for (let i = 0; i < n; i += blk) { const y = Float32Array.from(await rd(i, Math.min(n, i + blk))); await j.push(mix ? mix(y) : y); } await j.end(); };
       await Lesson.ready(v('-vth').value); const RR = build(off, tail), root = f.mem ? null : await opfsReady; let file = null; if (root) { if (f.vname) root.removeEntry(f.vname).catch(() => {}); f.vname = 'cf-vid-' + Date.now().toString(36); file = await root.getFileHandle(f.vname, { create: true }).catch(() => null); }
       const t0 = Date.now(), keep = MOBILE ? 'Keep the screen on and this app open.' : 'You can use other tabs, but keep this one open.';
-      const out = await Lesson.create({ st: RR, sr, fps: 24, height: +v('-vq').value || 720, small: v('-vq').value === 'small', base, sound, file, signal: ctl.signal, onProgress: p => { vprog.querySelector('i').style.width = (p * 100).toFixed(1) + '%'; const el = (Date.now() - t0) / 1000, left = p > 0.01 && el > 6 ? el / p - el : 0; vs2.textContent = `Making the video: ${Math.floor(p * 100)}%${left ? `, about ${left > 90 ? Math.round(left / 60) + ' minutes' : Math.round(left / 10) * 10 + 10 + ' seconds'} left` : ''}. ${keep}`; } });
-      f.vout = out; v('-vsv').hidden = false; vs2.textContent = `Done: ${fmt(RR.off + RR.total)} long, ${(out.blob.size / 1e6).toFixed(0)} MB ${out.ext.toUpperCase()}. Press Save video.`;
+      const out = await Lesson.create({ st: RR, sr, opening: v('-vlo').checked, closing: v('-vlc').checked, fps: 24, height: +v('-vq').value || 720, small: v('-vq').value === 'small', base, sound, file, signal: ctl.signal, onProgress: p => { vprog.querySelector('i').style.width = (p * 100).toFixed(1) + '%'; const el = (Date.now() - t0) / 1000, left = p > 0.01 && el > 6 ? el / p - el : 0; vs2.textContent = `Making the video: ${Math.floor(p * 100)}%${left ? `, about ${left > 90 ? Math.round(left / 60) + ' minutes' : Math.round(left / 10) * 10 + 10 + ' seconds'} left` : ''}. ${keep}`; } });
+      f.vout = out; v('-vsv').hidden = false; vs2.textContent = `Done: ${fmt(out.secs)} long, ${(out.blob.size / 1e6).toFixed(0)} MB ${out.ext.toUpperCase()}. Press Save video.`;
     } catch (e) { if (e.name === 'AbortError') vs2.textContent = 'Stopped. Nothing was saved.'; else { console.error(e); vs2.innerHTML = '<span class="err"></span>'; vs2.firstChild.textContent = e.name === 'QuotaExceededError' ? 'The device ran out of storage for the video. Free some space, or choose 720p.' : e.message || 'The video could not be made.'; } }
     making = false; awake(false); vprog.hidden = true; v('-vst').hidden = true; v('-vmk').disabled = v('-vgo').disabled = false;
   });

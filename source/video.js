@@ -1,7 +1,7 @@
 /* CharisFolks Podcast Polish - full-length illustrated lesson video: pictures and key points for the whole talk, captions,
    and the Bible passage on screen, word by word, whenever one is named, read or quoted. Uses Reel.kit (drawings) and Bible (passages). */
 const Lesson = (() => {
-  const K = Reel.kit, { clamp, calm, col, rr, wrap, SERIF } = K, SANS = 'Montserrat';
+  const K = Reel.kit, { clamp, calm, col, rr, wrap } = K, SANS = 'Montserrat', TEXT = 600;   // one family on every screen, as on the CharisFolks brand sheet
   const SIZES = { wide: [1920, 1080], tall: [1080, 1920] }, TITLE = 5, END = 6;
   const BK = new Map(Bible.BOOKS.flatMap(b => b.split(' ')).filter(w => /[a-z]{3}/.test(w) && !/^(Song|Acts|Numbers|Judges|Kings|Mark|Job)$/.test(w)).map(w => [w.toUpperCase(), w]));
   const PROPER = new Map(K.PROPER.filter(p => p !== 'Mark').map(p => [p.toUpperCase(), p]));
@@ -96,8 +96,8 @@ ${P.map(s => `[${s.start.toFixed(1)}-${s.end.toFixed(1)}] ${s.text}`).join('\n')
 
   /* ---- layout ---- */
   const LAY = {
-    wide: { pad: 96, head: 62, pic: [880, 168, 944, 640], txt: [96, 168, 720, 640], big: 84, cap: [960, 930, 1500, 46], page: [150, 150, 1620, 760], verse: [92, 50], bar: 1040 },
-    tall: { pad: 60, head: 96, pic: [60, 250, 960, 640], txt: [60, 950, 960, 420], big: 88, cap: [540, 1560, 940, 54], page: [60, 250, 960, 1380], verse: [84, 54], bar: 1800 }
+    wide: { pad: 96, head: 62, pic: [880, 168, 944, 640], txt: [96, 168, 720, 640], big: 84, cap: [960, 930, 1500, 46], page: [150, 150, 1620, 760], verse: [80, 46], bar: 1040 },
+    tall: { pad: 60, head: 96, pic: [60, 250, 960, 640], txt: [60, 950, 960, 420], big: 88, cap: [540, 1560, 940, 54], page: [60, 250, 960, 1380], verse: [74, 48], bar: 1800 }
   };
   let ruler = null; const measure = () => ruler ||= document.createElement('canvas').getContext('2d');
   // set a passage in lines and pages; every word keeps the moment it is said
@@ -106,7 +106,7 @@ ${P.map(s => `[${s.start.toFixed(1)}-${s.end.toFixed(1)}] ${s.text}`).join('\n')
     vs.forEach(x => { x.words.forEach((w, i) => items.push({ ...w, n: i === 0 && !p.own && (vs.length > 1 || p.v2 > p.v1) ? x.n : 0 })); });
     const [, , w, h] = L.page, top = L === LAY.wide ? 150 : 210; let lines, size, lh;
     for (size = L.verse[0]; ; size -= 4) {
-      g.font = `400 ${size}px ${SERIF}`; lh = size * 1.28; const sp = g.measureText(' ').width; lines = []; let cur = [], x = 0;
+      g.font = `${TEXT} ${size}px ${SANS}`; lh = size * 1.36; const sp = g.measureText(' ').width; lines = []; let cur = [], x = 0;
       for (const it of items) { const ww = g.measureText(it.w).width, nw = it.n ? size * 0.36 * String(it.n).length + size * 0.18 : 0; if (cur.length && x + ww + nw > w) { lines.push(cur); cur = []; x = 0; } cur.push({ ...it, x: x + nw, nx: x, ww }); x += ww + nw + sp; }
       if (cur.length) lines.push(cur); if (lines.length * lh <= h - top || size <= L.verse[1]) break;
     }
@@ -140,7 +140,7 @@ ${P.map(s => `[${s.start.toFixed(1)}-${s.end.toFixed(1)}] ${s.text}`).join('\n')
       if (t < o.dur) beats.push({ ...b, t });
     }
     beats.forEach((b, i) => { if (b.kind === 'chapter') { b.no = beats.slice(0, i + 1).filter(x => x.kind === 'chapter').length; if (!b.sc) { const n = beats.slice(i + 1, i + 5).find(x => x.kind === 'scene'); b.sc = n ? n.a : ''; } } });
-    return { ...o, L, M, th, ps, beats, W: SIZES[o.shape][0], H: SIZES[o.shape][1], caps: o.caps === false ? [] : captions(o.lines, o.shape === 'wide' ? 74 : 46), total: o.dur + Math.max(END, o.tail || 0) };
+    return { ...o, L, M, th, ps, beats, W: SIZES[o.shape][0], H: SIZES[o.shape][1], caps: o.caps === false ? [] : captions(o.lines, o.shape === 'wide' ? 74 : 46), total: o.dur + (o.closing && !(o.tail > 2) ? Math.max(0.8, o.tail || 0) : Math.max(END, o.tail || 0)), hold: o.closing && !(o.tail > 2) };
   }
 
   /* ---- drawing ---- */
@@ -177,7 +177,7 @@ ${P.map(s => `[${s.start.toFixed(1)}-${s.end.toFixed(1)}] ${s.text}`).join('\n')
     if (b.kind === 'tags') { list = b.b.split(',').map(s => sentence(s.trim())).filter(Boolean).slice(0, 3); text = ''; }
     if (b.kind === 'tiles') text = b.b ? sentence(b.b) : '';
     if (b.kind === 'quote') text = '“' + text.replace(/[“”"]/g, '') + '”';
-    const serif = b.kind === 'quote' || b.kind === 'chapter', fam = serif ? SERIF : SANS, wt = serif ? 'italic 400' : '900', f = text ? K.fitFont(g, text, fam, wt, w, wide ? 5 : 4, serif ? st.L.big * 1.15 : st.L.big, 44) : { size: 60, lines: [] }, lh = f.size * 1.1;
+    const serif = b.kind === 'quote' || b.kind === 'chapter', fam = SANS, wt = serif ? '700' : '900', f = text ? K.fitFont(g, text, fam, wt, w, wide ? 5 : 4, st.L.big, 44) : { size: 60, lines: [] }, lh = f.size * 1.1;
     const LH = label ? 62 : 0, tot = LH + (list ? list.length * 104 : f.lines.length * lh); let yy = wide ? y + (h - tot) / 2 : y + Math.max(0, (h - tot) / 2);
     if (label) { g.globalAlpha = a; g.fillStyle = C.acc; g.font = `800 34px ${SANS}`; g.fillText(label, x, yy + 34); yy += LH; }
     if (list) list.forEach((s, i) => { const k = calm((since - 0.3 - i * 0.6) / 0.7); if (k <= 0) return; g.globalAlpha = k; g.fillStyle = C.acc; g.beginPath(); g.arc(x + 12 + (1 - k) * 20, yy + 48 + i * 104, 12, 0, 7); g.fill(); g.fillStyle = '#ffffff'; g.font = `800 ${K.fitFont(g, s, SANS, 800, w - 60, 1, 56, 34).size}px ${SANS}`; g.fillText(s, x + 48 + (1 - k) * 20, yy + 66 + i * 104); });
@@ -205,12 +205,12 @@ ${P.map(s => `[${s.start.toFixed(1)}-${s.end.toFixed(1)}] ${s.text}`).join('\n')
     g.fillStyle = acc; rr(g, x, top, 76, 76, 20); g.fill(); const I = K.iconImg('book-open', '#ffffff'); if (I) g.drawImage(I, x + 14, top + 14, 48, 48);
     g.fillStyle = ink; g.font = `900 ${K.fitFont(g, p.ref, SANS, 900, L.page[2] - 250, 1, 58, 36).size}px ${SANS}`; g.textAlign = 'left'; g.fillText(p.ref, x + 100, top + 58); const rw = g.measureText(p.ref).width; if (p.tag) { g.globalAlpha = 0.55; g.font = `700 28px ${SANS}`; g.fillText(p.tag, x + 124 + rw, top + 56); g.globalAlpha = 1; }
     let now = null; if (p.read) for (const ln of p.pages[pg]) for (const w of ln) if (w.t != null && w.t <= t) now = w;
-    g.font = `400 ${p.size}px ${SERIF}`;
+    g.font = `${TEXT} ${p.size}px ${SANS}`;
     lines.forEach((ln, i) => { const yy = top + p.top + i * p.lh + p.size * 0.5; for (const w of ln) {
       const lit = !p.read || (w.t != null && w.t <= t); let a = lit ? 1 : 0.34;
       if (lit && p.read) a = 0.34 + 0.66 * clamp((t - w.t) / 0.25, 0, 1);
       if (w === now && t - w.t < 1.2) { g.globalAlpha = pa * 0.9; g.fillStyle = acc; rr(g, x + w.x, yy + p.size * 0.16, w.ww, 6, 3); g.fill(); }
-      if (w.n) { g.globalAlpha = pa; g.fillStyle = acc; g.font = `800 ${p.size * 0.42}px ${SANS}`; g.fillText(w.n, x + w.nx, yy - p.size * 0.3); g.font = `400 ${p.size}px ${SERIF}`; }
+      if (w.n) { g.globalAlpha = pa; g.fillStyle = acc; g.font = `800 ${p.size * 0.42}px ${SANS}`; g.fillText(w.n, x + w.nx, yy - p.size * 0.3); g.font = `${TEXT} ${p.size}px ${SANS}`; }
       g.globalAlpha = pa * a; g.fillStyle = ink; g.fillText(w.w, x + w.x, yy);
     } });
     if (p.pages.length > 1) { g.globalAlpha = 0.6; g.font = `700 26px ${SANS}`; g.textAlign = 'right'; g.fillStyle = ink; g.fillText(`${pg + 1} / ${p.pages.length}`, x + L.page[2], top + 54); }
@@ -221,7 +221,7 @@ ${P.map(s => `[${s.start.toFixed(1)}-${s.end.toFixed(1)}] ${s.text}`).join('\n')
     const pw = wide ? 560 : 640, ph = wide ? 700 : 760, px = wide ? W - 96 - pw : 60, py = wide ? 210 : 260;
     if (st.photo) { g.save(); g.globalAlpha = a; rr(g, px, py + (1 - a) * 30, pw, ph, 40); g.fillStyle = C.acc; g.fill(); g.clip(); const s = Math.max(pw / st.photo.width, ph / st.photo.height); g.drawImage(st.photo, px + (pw - st.photo.width * s) / 2, py + (1 - a) * 30, st.photo.width * s, st.photo.height * s); g.restore(); }
     const x = wide ? 96 : 60, w = wide ? (st.photo ? W - pw - 300 : W - 192) : W - 120, f = K.fitFont(g, st.title || st.series || 'Bible lesson', SANS, 900, w, 4, wide ? 128 : 116, 56), lh = f.size * 1.06; let y = wide ? 540 - f.lines.length * lh / 2 : 1130;
-    g.save(); g.globalAlpha = a; g.fillStyle = C.acc; g.font = `italic 400 58px ${SERIF}`; g.fillText(fit(g, st.series && st.title ? st.series : acad ? 'Bible course' : 'Podcast', w), x, y - 24); g.restore();
+    g.save(); g.globalAlpha = a; g.fillStyle = C.acc; g.font = `700 46px ${SANS}`; g.fillText(fit(g, st.series && st.title ? st.series : acad ? 'Bible course' : 'Podcast', w), x, y - 24); g.restore();
     f.lines.forEach((l, i) => { const k = calm((t - 0.2 - i * 0.14) / 0.8); g.save(); g.globalAlpha = k; g.fillStyle = '#ffffff'; g.font = `900 ${f.size}px ${SANS}`; g.fillText(l, x, y + f.size * 0.9 + i * lh + (1 - k) * 24); g.restore(); });
     g.save(); g.globalAlpha = calm((t - 0.8) / 0.8); g.fillStyle = '#ffffff'; g.font = `700 40px ${SANS}`; g.fillText(st.host ? 'with ' + st.host : '', x, y + f.lines.length * lh + 80); g.restore();
   }
@@ -234,7 +234,7 @@ ${P.map(s => `[${s.start.toFixed(1)}-${s.end.toFixed(1)}] ${s.text}`).join('\n')
   }
   function frame(g, st, t) {   // t: seconds into the talk; below 0 while an intro plays
     g.save(); g.setTransform(g.canvas.width / st.W, 0, 0, g.canvas.height / st.H, 0, 0); g.globalAlpha = 1; g.textBaseline = 'alphabetic';
-    const early = st.off < 3, pi = at(st.ps, t, 'a0'), p = pi >= 0 && t < st.ps[pi].a1 ? st.ps[pi] : null;
+    if (st.hold) t = Math.min(t, st.dur - 0.05); const early = st.off < 3, pi = at(st.ps, t, 'a0'), p = pi >= 0 && t < st.ps[pi].a1 ? st.ps[pi] : null;
     if (t >= st.dur) endCard(g, st, t - st.dur);
     else if (t < 0) titleCard(g, st, t + st.off);
     else {
@@ -258,7 +258,7 @@ ${P.map(s => `[${s.start.toFixed(1)}-${s.end.toFixed(1)}] ${s.text}`).join('\n')
     lay ||= document.createElement('canvas'); if (lay.width !== g.canvas.width || lay.height !== g.canvas.height) { lay.width = g.canvas.width; lay.height = g.canvas.height; }
     const x = lay.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, lay.width, lay.height); x.setTransform(g.getTransform()); x.save(); fn(x); x.restore(); g.globalAlpha = a; g.drawImage(lay, 0, 0, st.W, st.H);
   }
-  async function ready(themeKey) { await Reel.ready(themeKey); await Promise.all([`400 60px ${SERIF}`, `italic 400 60px ${SERIF}`, '900 60px Montserrat', '700 40px Montserrat', '600 30px Montserrat'].map(f => document.fonts.load(f).catch(() => {}))); }
+  async function ready(themeKey) { await Reel.ready(themeKey); await Promise.all(['900 60px Montserrat', '800 60px Montserrat', '500 60px Montserrat', '700 40px Montserrat', '600 30px Montserrat'].map(f => document.fonts.load(f).catch(() => {}))); }
 
   /* ---- sound: music bed under the voice, in a stream so the length does not matter ---- */
   function bedMixer(bed, sr, level, voiceRms) {
@@ -283,21 +283,25 @@ ${P.map(s => `[${s.start.toFixed(1)}-${s.end.toFixed(1)}] ${s.text}`).join('\n')
     const wr = o.file ? await o.file.createWritable() : null, target = wr ? new MB.StreamTarget(wr, { chunked: true, chunkSize: 4 << 20 }) : new MB.BufferTarget();
     const out = new MB.Output({ format: ext === 'mp4' ? new MB.Mp4OutputFormat({ fastStart: 'reserve' }) : new MB.WebMOutputFormat(), target });
     const vs = new MB.CanvasSource(cv, { codec: vc, bitrate, keyFrameInterval: 4, latencyMode: 'quality' }), as = new MB.AudioBufferSource({ codec: ac, bitrate: abit });
-    const span = st.off + st.total, N = Math.ceil(span * fps);
+    const clip = o.opening || o.closing ? Float32Array.from((await Ident.sound(o.sr, 1))[0]) : null, head = o.opening ? clip.length / o.sr : 0, body = st.off + st.total, span = head + body + (o.closing ? clip.length / o.sr : 0), N = Math.ceil(span * fps);
+    const show = vt => {   // the logo clip melts into the lesson, and the lesson into the closing clip
+      const x = vt - head, FADE = 0.5; if (x > -FADE && x < body + FADE) frame(g, st, Math.min(x, body) - st.off < -st.off ? -st.off : Math.min(x, body) - st.off);
+      const c = x < 0 ? { t: vt, a: Math.min(1, -x / FADE) } : x >= body && o.closing ? { t: x - body, a: Math.min(1, (x - body) / FADE) } : null; if (c && c.a > 0) Ident.over(g, w, h, c.t, c.a);
+    };
     // room for the index is kept at the front of the file, so phones and web players can start before the whole video has arrived
     out.addVideoTrack(vs, { frameRate: fps, maximumPacketCount: N + 16 }); out.addAudioTrack(as, { maximumPacketCount: Math.ceil((span + 5) * o.sr / 960) + 64 }); await out.start();
     let vt = 0, at_ = 0, dead = false, err = null, wake = null; const stop = () => { if (o.signal && o.signal.aborted) throw Object.assign(new Error('Stopped.'), { name: 'AbortError' }); };
     const put = async y => { for (let i = 0; i < y.length; i += o.sr) { while (at_ > vt + 2 && !dead) await new Promise(r => { wake = r; }); if (dead) throw new Error('stopped'); const c = y.subarray(i, Math.min(y.length, i + o.sr)), b = new AudioBuffer({ length: c.length, numberOfChannels: 1, sampleRate: o.sr }); b.copyToChannel(c, 0); at_ += c.length / o.sr; await as.add(b); } };
-    const sound = (async () => { await o.sound(put); const left = Math.floor((span - at_) * o.sr); if (left > 0) await put(new Float32Array(left)); as.close(); })().catch(e => { if (!dead) err = e; at_ = 1e9; });
+    const sound = (async () => { if (head) await put(clip); await o.sound(put); const left = Math.floor((head + body - at_) * o.sr); if (left > 0) await put(new Float32Array(left)); if (o.closing) await put(clip); as.close(); })().catch(e => { if (!dead) err = e; at_ = 1e9; });
     try {
       for (let i = 0; i < N; i++) {
-        if (err) throw err; stop(); vt = i / fps; frame(g, st, vt - st.off); await vs.add(vt, 1 / fps); if (wake) { const r = wake; wake = null; r(); }
+        if (err) throw err; stop(); vt = i / fps; show(vt); await vs.add(vt, 1 / fps); if (wake) { const r = wake; wake = null; r(); }
         while (at_ < vt - 1 && !err) await breathe();   // sound keeps up with the picture
         if (i % 6 === 0) { o.onProgress && i % 24 === 0 && o.onProgress(vt / span); await breathe(); }
       }
       vt = 1e9; if (wake) { const r = wake; wake = null; r(); } vs.close(); await sound; if (err) throw err; await out.finalize();
     } catch (e) { dead = true; if (wake) wake(); try { await out.cancel(); } catch (_) {} throw e; }
-    const type = ext === 'mp4' ? 'video/mp4' : 'video/webm'; return { ext, blob: wr ? new Blob([await o.file.getFile()], { type }) : new Blob([target.buffer], { type }) };
+    const type = ext === 'mp4' ? 'video/mp4' : 'video/webm'; return { ext, blob: wr ? new Blob([await o.file.getFile()], { type }) : new Blob([target.buffer], { type }), secs: span };
   }
   return { SIZES, TITLE, END, autoPlan, claudePlan, planText, textPlan, build, frame, ready, bedMixer, create, can, clock, secs, sentence, setPassage };
 })();

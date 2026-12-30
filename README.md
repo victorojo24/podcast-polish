@@ -14,6 +14,8 @@ Polishing works offline after the first visit. Tap **Get reels and videos ready 
 ## Full illustrated video
 Open **Full illustrated video** under any file and press the plan button. The app writes down the words, finds each Bible passage that is named, read or quoted, and shows it word by word as it is said, with pictures, key points and captions in between. Check the passages and the plan, then create a wide (16:9) or tall (9:16) MP4. In this team version the app chooses the pictures by itself; the Claude version of the app plans them from the talk.
 
+The CharisFolks Academy logo animation can play before and after the video. It is on by default for the Academy themes and off for the podcast themes. It is drawn by `source/ident.js`, sound included. All lettering in the videos is Montserrat, as on the CharisFolks brand sheet.
+
 Bible text on screen is the King James Version or the Berean Standard Bible (both free to use), always from the files in `bible/`, never from the speech model. For another translation, paste its words into the passage.
 
 ## Size limits (about)
